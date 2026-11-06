@@ -6,6 +6,7 @@ using UnityEngine;
 using TMPro;
 using UnityEngine.UI;
 using UnityEngine.Networking;
+using UnityEngine.XR.ARFoundation;
 
 public class PinpointSimulatorController : MonoBehaviour
 {
@@ -22,6 +23,8 @@ public class PinpointSimulatorController : MonoBehaviour
 
     [Header("Raycast")]
     [SerializeField] private LayerMask placementMask = ~0;
+    [SerializeField] private LayerMask placementSurfaceMask = ~0;
+    [SerializeField] private bool anchorPlacedMarkers;
     [SerializeField] private TMP_Text saveButtonLabel;
     [SerializeField] private TMP_Text sessionStatusText;
 
@@ -190,15 +193,33 @@ public class PinpointSimulatorController : MonoBehaviour
             return;
         }
 
-        PlaceMarker(hit.point);
+        Vector3 position = anchorPlacedMarkers ? hit.point + hit.normal * 0.035f : hit.point;
+        if (!PlaceMarker(position))
+            return;
 
         if (returnToSelectAfterPlacement)
             SetInteractionMode(PinpointInteractionMode.Select);
     }
 
-    private void PlaceMarker(Vector3 position)
+    private bool PlaceMarker(Vector3 position)
     {
+        if (anchorPlacedMarkers && FindAnyObjectByType<ARAnchorManager>()?.subsystem?.running != true)
+        {
+            Debug.LogWarning("Pinpoint is waiting for spatial anchors to start.", this);
+            return false;
+        }
+
         var marker = Instantiate(markerPrefab, position, Quaternion.identity);
+        if (anchorPlacedMarkers)
+        {
+            marker.transform.localScale *= 0.12f;
+            var anchor = marker.AddComponent<ARAnchor>();
+            if (!anchor.enabled)
+            {
+                Destroy(marker);
+                return false;
+            }
+        }
         marker.tag = "PinpointMarker";
 
         var data = marker.GetComponent<PinpointMarkerModel>();
@@ -213,6 +234,7 @@ public class PinpointSimulatorController : MonoBehaviour
         SelectMarker(marker);
         MarkDirty();
         RefreshSessionStatusText();
+        return true;
     }
 
     private void SelectMarker(GameObject marker)
@@ -326,7 +348,7 @@ public class PinpointSimulatorController : MonoBehaviour
         if (!ignoreMarkers)
             return Physics.Raycast(ray, out hit, 100f, placementMask, QueryTriggerInteraction.Ignore);
 
-        RaycastHit[] hits = Physics.RaycastAll(ray, 100f, placementMask, QueryTriggerInteraction.Ignore);
+        RaycastHit[] hits = Physics.RaycastAll(ray, 100f, placementMask.value & placementSurfaceMask.value, QueryTriggerInteraction.Ignore);
         if (hits.Length == 0)
             return false;
 

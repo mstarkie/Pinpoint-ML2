@@ -128,3 +128,4 @@ MonoBehaviour:
   targetRenderer: {fileID: 8371830193116759944}
   normalMaterial: {fileID: 2100000, guid: d1ce44758e0a46f41a455cf1d2cc31d4, type: 2}
   selectedMaterial: {fileID: 2100000, guid: 622f05910a4f85c4faee37a5f37fedfb, type: 2}
+  hideStatusBadge: 1
