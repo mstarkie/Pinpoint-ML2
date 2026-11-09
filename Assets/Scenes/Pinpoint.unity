@@ -978,7 +978,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &372276230
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2958,7 +2958,7 @@ GameObject:
   - component: {fileID: 914861660}
   - component: {fileID: 914861659}
   m_Layer: 5
-  m_Name: PinpointCanvas
+  m_Name: MarkerCanvas
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -4422,26 +4422,12 @@ GameObject:
   - component: {fileID: 1224527347}
   - component: {fileID: 1939060110}
   m_Layer: 0
-  m_Name: Pinpoint
+  m_Name: MarkerInteraction
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1939060110
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1224527346}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2646a6a4bd534e87817bb17dcf9def33, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
-  headsetCamera: {fileID: 995508645}
-  meshPrefab: {fileID: 365674155905057593, guid: d5a32c043f3d36143a98c673c271573a, type: 3}
 --- !u!114 &1224527347
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -6632,6 +6618,21 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1920567704}
   m_CullTransparentMesh: 1
+--- !u!114 &1939060110
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1224527346}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2646a6a4bd534e87817bb17dcf9def33, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  headsetCamera: {fileID: 995508645}
+  meshPrefab: {fileID: 365674155905057593, guid: d5a32c043f3d36143a98c673c271573a,
+    type: 3}
 --- !u!1 &1942371015
 GameObject:
   m_ObjectHideFlags: 0
@@ -7681,7 +7682,7 @@ PrefabInstance:
     - target: {fileID: 4503248613550427396, guid: e11acd7e824adcc43a4715c4f5daa2ba,
         type: 3}
       propertyPath: m_Name
-      value: UserInterface
+      value: Examples
       objectReference: {fileID: 0}
     - target: {fileID: 4503248613550427396, guid: e11acd7e824adcc43a4715c4f5daa2ba,
         type: 3}

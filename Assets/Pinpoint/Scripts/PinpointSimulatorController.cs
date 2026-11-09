@@ -62,8 +62,8 @@ public class PinpointSimulatorController : MonoBehaviour
     private bool _isDirty;
     private bool _isAnalyzingWithAi;
     private string _lastSavedAtUtc;
-    private const string SaveCleanLabel = "Save";
-    private const string SaveDirtyLabel = "Save*";
+    private const string SaveCleanLabel = "Save Observation";
+    private const string SaveDirtyLabel = "Save Observation*";
     private const string AiReadyMessage = "AI Analysis: Ready";
 
     private void Awake()

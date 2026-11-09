@@ -1,7 +1,402 @@
 # Pinpoint
 
-Pinpoint is a Unity prototype for capturing and organizing spatial observations in shipbuilding and industrial environments, with development focused on Magic Leap 2.
+Pinpoint is a Unity prototype for recording spatial observations in shipbuilding and industrial environments. Place a spherical marker, record its title, severity, status, and notes, then save or export the observations as JSON.
 
-The project explores placing digital markers in a scene, attaching notes and issue details, saving and loading sessions, and exporting structured data for review and AI-assisted analysis.
+- [Pinpoint_SIM](Assets/Scenes/Pinpoint_SIM.unity) runs in the Unity Editor with mouse and keyboard controls and virtual placement surfaces.
+- [Pinpoint](Assets/Scenes/Pinpoint.unity) runs on Magic Leap 2 and uses the controller to place markers on mapped physical surfaces. [MainMenu](Assets/Scenes/MainMenu.unity) opens the headset scene.
 
-Pinpoint is in early development.
+## Run the simulator
+
+Use Unity 6.3 LTS (`6000.3.10f1`).
+
+Open [Pinpoint_SIM](Assets/Scenes/Pinpoint_SIM.unity). Press **Play** and use the Game view.
+
+The simulator starts in Select mode. Click a marker to select it or click empty space to clear the selection. Switch to Place mode and move the pointer over the virtual ground or cube. A green preview shows a valid placement. Left-click to place a marker and return to Select mode.
+
+| Action | Button | Shortcut |
+| --- | --- | --- |
+| Switch between selection and placement | **Select Marker** / **Place Marker** | `P` |
+| Clear the current session | **New Observation** | `N` |
+| Save the current session | **Save Observation** | `S` |
+| Reload the last saved session | **Load Last Observation** | `L` |
+| Write an observation export | **Export Observation** | `E` |
+| Remove the selected marker | **Delete Marker** | `Delete` / `Backspace` |
+
+The details panel shows the selected marker's ID, creation and update times, and editable fields. Drag the panel by its handle. A selected sphere turns white. Unselected spheres use their severity color. `Save Observation*` indicates unsaved changes.
+
+### Simulator scene elements
+
+| GameObject | Purpose |
+| --- | --- |
+| `Main Camera` | Renders the simulator view and provides the camera used to aim with the mouse. |
+| `Directional Light` | Lights the virtual scene. |
+| `Ground` and `Cube` | Provide visible virtual placement surfaces and colliders for pointer hits. |
+| `Pinpoint` | Hosts the marker interaction controller and simulator anchor provider. Its `MousePointerRayProvider` child converts mouse and keyboard input into pointer rays and app actions. |
+| `Canvas` | Hosts `SessionToolbar`, which contains the mode and session controls, and `MarkerDetailsPanel`, which contains the drag handle, marker trace, editable fields, and delete button. |
+| `EventSystem` | Routes pointer input to the UI. |
+
+## Run on Magic Leap 2
+
+The project uses the Magic Leap Unity Examples 2.6.0 installation as its base. The current project is configured for Unity 6.3 LTS (`6000.3.10f1`), OpenXR `1.16.1`, and Android x86-64. For a new workstation, start with a local copy of the matching Examples installation from Magic Leap Hub, then overlay the Pinpoint project files, keeping their Unity `.meta` files and relative paths together.
+
+1. Open the project in Unity. Use the Android build profile and check that `MainMenu` is first and `Pinpoint` is enabled in the scene list.
+2. Build and run on Magic Leap 2. Open the installed **Magic Leap Unity Examples** app, select **Magic Leap 2 Examples** on its opening screen, then choose **Pinpoint** at the top of the examples menu. The examples chooser belongs to `MainMenu`. Inside `Pinpoint`, the inherited `Examples` interface is disabled.
+3. Grant spatial mapping permission if prompted. Start with a stationary table or wall and look around the surface so the headset can map it.
+4. Pinpoint starts in **Place** mode. Aim the controller at the surface. A sphere previews a valid hit, and the trigger places a marker. Press the bumper to toggle **Place** and **Select**. In **Select** mode, aim at a marker and press the trigger to select it.
+
+Placement requires a hit on the spatial mesh. The mesh is invisible and its colliders remain active. Physical anchors hold markers in place during the current headset session. A black or reflective surface may have gaps in the mesh, so the ray can pass through without showing a placement preview.
+
+## Saved observations
+
+Pinpoint writes both files to Unity's `Application.persistentDataPath`. On Windows, the simulator uses `%USERPROFILE%\AppData\LocalLow\Magic Leap\Magic Leap Unity Examples`.
+
+| File | Contents |
+| --- | --- |
+| `pinpoint_session.json` | Reloadable session with marker IDs, fields, timestamps, positions, and serialized anchor data. |
+| `pinpoint_analysis_export.json` | Structured marker observations for review or external analysis. |
+
+Marker IDs are 32-character GUID strings. Creation and update timestamps are stored in ISO 8601 UTC and shown in UTC in the marker details.
+
+## Simulator smoke test
+
+1. Enter Play mode and check that the session starts in Select mode with zero markers.
+2. Switch to Place, confirm a green preview on a virtual surface, and click to place a marker. Confirm the simulator returns to Select mode.
+3. Select the marker, edit its details, and check that the save button shows an asterisk.
+4. Save the session, clear it with **New Observation**, then choose **Load Last Observation**. Check that the marker and its details are restored.
+5. Export the observations and open `pinpoint_analysis_export.json` in the app data directory.
+
+## Headset scene hierarchy
+
+These are the top-level objects in the saved headset scene.
+
+| GameObject | Purpose |
+| --- | --- |
+| `Directional Light` | Lights rendered content. Its Light component supplies illumination and its URP component holds pipeline-specific settings. |
+| `Cube` | Disabled virtual test surface. It has a mesh, renderer, and box collider. Placement currently targets the real-world spatial mesh. |
+| `ML Rig` | Supplies the tracked headset camera and controller. The XR Origin defines their reference frame, the input manager enables their actions, and AR Session runs the AR lifecycle. |
+| `SceneLauncher` | Disabled example helper that can load a scene from a command-line argument. |
+| `Examples` | Disabled instance of the inherited Magic Leap interface. It contains the example navigation, information panels, and controls for moving and locking the menu. |
+| `MarkerCanvas` | Screen-space interface for marker and session controls. |
+| `MarkerInteraction` | Connects headset input to marker placement, selection, editing, and session data. |
+
+The inventories below include each saved child and its attached components, including children inherited from prefabs. `[inactive]` marks an object whose own saved active flag is off. An inactive parent also suppresses its descendants.
+
+### Rig and marker interaction
+
+Under `ML Rig`, `Camera Offset` is the common tracking offset for `Main Camera` and `Controller`. The camera uses the headset pose and provides the audio listener. The controller uses the tracked controller pose and input actions. Its XR ray interactor and line components provide XR interaction and display the aiming ray.
+
+On `MarkerInteraction`, `PinpointSimulatorController` is the shared interaction and session controller. `PinpointHeadsetInput` supplies the headset ray, trigger, and bumper and initializes spatial mapping and anchoring. `SimulatorMarkerAnchorProvider` handles the coordinate data used for saving and loading. The `MousePointerRayProvider` child supplies a camera ray for mouse-based interaction. The headset scene's active input and ray references point to `PinpointHeadsetInput`.
+
+```text
+Directional Light | Transform, Light, UniversalAdditionalLightData
+Cube [inactive] | Transform, MeshFilter, MeshRenderer, BoxCollider
+ML Rig | Transform, XROrigin, InputActionManager, ARSession
+  Camera Offset | Transform
+    Main Camera | Transform, Camera, AudioListener, TrackedPoseDriver, UniversalAdditionalCameraData
+    Controller | Transform, TrackedPoseDriver, ActionBasedController, XRRayInteractor, LineRenderer, XRInteractorLineVisual, SortingGroup
+SceneLauncher [inactive] | Transform, CommandLineSceneLauncher
+MarkerInteraction | Transform, PinpointSimulatorController, SimulatorMarkerAnchorProvider, PinpointHeadsetInput
+  MousePointerRayProvider | Transform, MousePointerRayProvider
+```
+
+### MarkerCanvas
+
+- **SessionToolbar** sizes itself around the controls. **SelectModeButton** and **PlaceModeButton** switch interaction modes. **NewButton**, **SaveButton**, **LoadButton**, and **ExportAnalysisButton** manage session data. Each button has a text label. **SessionStatusText** reports session actions.
+- **MarkerDetailsPanel** displays and edits the selected marker. **ContentRoot** stacks and sizes the controls. **PanelDragHandle** provides pointer input to the panel's drag controller. **MarkerIdLabel** and **MarkerIdText** identify the marker, and **MarkerTraceText** displays trace information. **TitleInput** and **RawNoteInput** edit text. **SeverityDropdown** and **StatusDropdown** edit the corresponding fields. **DeleteButton** removes the selected marker.
+- Each text input has a clipped **Text Area** with a **Placeholder** and a **Text** display. Each dropdown has a current-value **Label**, an **Arrow**, and a hidden **Template** used to build its open list. The template's **Viewport** clips its **Content**, the **Item** toggle uses a background, checkmark, and label, and the **Scrollbar** uses a sliding area and draggable handle.
+
+<details>
+<summary>MarkerCanvas children and components</summary>
+
+```text
+MarkerCanvas | RectTransform, Canvas, CanvasScaler, GraphicRaycaster
+  SessionToolbar | RectTransform, ContentSizeFitter
+    SelectModeButton | RectTransform, CanvasRenderer, Image, Button
+      Text (TMP) | RectTransform, CanvasRenderer, TextMeshProUGUI
+    PlaceModeButton | RectTransform, CanvasRenderer, Image, Button
+      Text (TMP) | RectTransform, CanvasRenderer, TextMeshProUGUI
+    NewButton | RectTransform, CanvasRenderer, Image, Button
+      Text (TMP) | RectTransform, CanvasRenderer, TextMeshProUGUI
+    SaveButton | RectTransform, CanvasRenderer, Image, Button
+      Text (TMP) | RectTransform, CanvasRenderer, TextMeshProUGUI
+    LoadButton | RectTransform, CanvasRenderer, Image, Button
+      Text (TMP) | RectTransform, CanvasRenderer, TextMeshProUGUI
+    ExportAnalysisButton | RectTransform, CanvasRenderer, Image, Button
+      Text (TMP) | RectTransform, CanvasRenderer, TextMeshProUGUI
+    SessionStatusText | RectTransform, CanvasRenderer, TextMeshProUGUI
+  MarkerDetailsPanel | RectTransform, CanvasRenderer, Image, MarkerDetailsPanel, DraggablePanelController
+    ContentRoot | RectTransform, VerticalLayoutGroup, ContentSizeFitter
+      PanelDragHandle | RectTransform, CanvasRenderer, Image, UIPointerPanelDragInputProvider
+      MarkerIdLabel | RectTransform, CanvasRenderer, TextMeshProUGUI
+      MarkerIdText | RectTransform, CanvasRenderer, TextMeshProUGUI
+      MarkerTraceText | RectTransform, CanvasRenderer, TextMeshProUGUI
+      TitleLabel | RectTransform, CanvasRenderer, TextMeshProUGUI
+      TitleInput | RectTransform, CanvasRenderer, Image, TMP_InputField
+        Text Area | RectTransform, RectMask2D
+          Placeholder | RectTransform, CanvasRenderer, TextMeshProUGUI, LayoutElement
+          Text | RectTransform, CanvasRenderer, TextMeshProUGUI
+      SeverityLabel | RectTransform, CanvasRenderer, TextMeshProUGUI
+      SeverityDropdown | RectTransform, CanvasRenderer, Image, TMP_Dropdown
+        Label | RectTransform, CanvasRenderer, TextMeshProUGUI
+        Arrow | RectTransform, CanvasRenderer, Image
+        Template [inactive] | RectTransform, CanvasRenderer, Image, ScrollRect
+          Viewport | RectTransform, Mask, CanvasRenderer, Image
+            Content | RectTransform
+              Item | RectTransform, Toggle
+                Item Background | RectTransform, CanvasRenderer, Image
+                Item Checkmark | RectTransform, CanvasRenderer, Image
+                Item Label | RectTransform, CanvasRenderer, TextMeshProUGUI
+          Scrollbar | RectTransform, CanvasRenderer, Image, Scrollbar
+            Sliding Area | RectTransform
+              Handle | RectTransform, CanvasRenderer, Image
+      StatusLabel | RectTransform, CanvasRenderer, TextMeshProUGUI
+      StatusDropdown | RectTransform, CanvasRenderer, Image, TMP_Dropdown
+        Label | RectTransform, CanvasRenderer, TextMeshProUGUI
+        Arrow | RectTransform, CanvasRenderer, Image
+        Template [inactive] | RectTransform, CanvasRenderer, Image, ScrollRect
+          Viewport | RectTransform, Mask, CanvasRenderer, Image
+            Content | RectTransform
+              Item | RectTransform, Toggle
+                Item Background | RectTransform, CanvasRenderer, Image
+                Item Checkmark | RectTransform, CanvasRenderer, Image
+                Item Label | RectTransform, CanvasRenderer, TextMeshProUGUI
+          Scrollbar | RectTransform, CanvasRenderer, Image, Scrollbar
+            Sliding Area | RectTransform
+              Handle | RectTransform, CanvasRenderer, Image
+      RawNoteLabel | RectTransform, CanvasRenderer, TextMeshProUGUI
+      RawNoteInput | RectTransform, CanvasRenderer, Image, TMP_InputField
+        Text Area | RectTransform, RectMask2D
+          Placeholder | RectTransform, CanvasRenderer, TextMeshProUGUI, LayoutElement
+          Text | RectTransform, CanvasRenderer, TextMeshProUGUI
+      DeleteButton | RectTransform, CanvasRenderer, Image, Button
+        Text (TMP) | RectTransform, CanvasRenderer, TextMeshProUGUI
+```
+
+</details>
+
+### Inherited Examples interface
+
+- **Canvas** renders the examples UI and provides pointer raycasting. Its **Raycast Layer** objects provide hit areas. **Workspace** groups the title, top navigation, and detail panels. The title's line, highlight, background, and text draw the header.
+- **Detail Panels** organize the left-side Overview, Controls, and Issues containers and the right-side Status and Scenes containers. Each scroll view uses a clipped viewport and a content area. Its controls include a close button, scroll arrows, and a scrollbar. **Button - Open Scene** is the scene-opening control. **Top Menu** groups the tabs for those panels, including text, edges, and hover or pressed visuals.
+- **Side Menu** holds the collapse, lock, distance, and quit controls. The buttons use icons and state-specific visuals. **Panel - Information** shows contextual text and **Drag Instructions** describes how to move the interface. **Backside** is the optional rear mesh.
+- Across both interfaces, transforms position objects, canvas renderers draw UI geometry, images supply backgrounds and icons, and text components render labels and values. Layout components size or arrange children, masks clip content, and event, button, toggle, and raycaster components handle interaction. The Examples root also has a collider and rigidbody for its grab interaction and a component that positions the panel relative to the camera.
+
+<details>
+<summary>Examples children and components</summary>
+
+```text
+Examples [inactive] | Transform, UserInterface, XRGrabInteractable, PlaceFromCamera, BoxCollider, Rigidbody
+  Canvas | RectTransform, Canvas, CanvasScaler, GraphicRaycaster, CanvasRenderer, TrackedDeviceGraphicRaycaster
+    Raycast Layer | RectTransform, CanvasRenderer, Image
+    Workspace | RectTransform, CanvasRenderer
+      Raycast Layer | RectTransform, CanvasRenderer, Image
+      Detail Panels | RectTransform, CanvasRenderer
+        Panel - Left | RectTransform, CanvasRenderer, LayoutElement
+          Container - Overview | RectTransform, CanvasRenderer
+            Line - Horizontal | RectTransform, CanvasRenderer, Image
+            Scroll View | RectTransform, CanvasRenderer, Image, ScrollRect, UIScrollView
+              Viewport | RectTransform, CanvasRenderer, Image, Mask
+                Content | RectTransform, VerticalLayoutGroup, ContentSizeFitter, CanvasRenderer
+                  Text - OverviewDescription | RectTransform, CanvasRenderer, Text
+              Line - Vertical | RectTransform, CanvasRenderer, Image
+              Close Button [inactive] | RectTransform, CanvasRenderer, Image, EventTrigger, UIButton
+                Image - Hover [inactive] | RectTransform, CanvasRenderer, Image
+                Image - X | RectTransform, CanvasRenderer, Image
+              Scrollbar Vertical | RectTransform, CanvasRenderer, Scrollbar
+                Line - Horizontal (1) [inactive] | RectTransform, CanvasRenderer, Image
+                Line - Horizontal (2) | RectTransform, CanvasRenderer, Image
+                Line - Horizontal (3) | RectTransform, CanvasRenderer, Image
+                Up | RectTransform, CanvasRenderer, Image, EventTrigger, UIButton
+                  Image - Hover [inactive] | RectTransform, CanvasRenderer, Image
+                  Image - Arrow Up | RectTransform, CanvasRenderer, Image
+                Down | RectTransform, CanvasRenderer, Image, EventTrigger, UIButton
+                  Image - Hover [inactive] | RectTransform, CanvasRenderer, Image
+                  Image - Arrow Down | RectTransform, CanvasRenderer, Image
+                Sliding Area [inactive] | RectTransform
+                  Handle | RectTransform, CanvasRenderer, Image
+          Container - Controls [inactive] | RectTransform, CanvasRenderer
+            Line - Horizontal [inactive] | RectTransform, CanvasRenderer, Image
+            Scroll View | RectTransform, CanvasRenderer, Image, ScrollRect, UIScrollView
+              Viewport | RectTransform, CanvasRenderer, Image, Mask
+                Content | RectTransform, VerticalLayoutGroup, ContentSizeFitter
+                  Text - ControlsDescription | RectTransform, CanvasRenderer, Text
+              Line - Vertical | RectTransform, CanvasRenderer, Image
+              Close Button [inactive] | RectTransform, CanvasRenderer, Image, EventTrigger, UIButton
+                Image - Hover [inactive] | RectTransform, CanvasRenderer, Image
+                Image - X | RectTransform, CanvasRenderer, Image
+              Scrollbar Vertical | RectTransform, CanvasRenderer, Scrollbar, UIButtonGroup
+                Line - Horizontal (1) [inactive] | RectTransform, CanvasRenderer, Image
+                Line - Horizontal (2) | RectTransform, CanvasRenderer, Image
+                Line - Horizontal (3) | RectTransform, CanvasRenderer, Image
+                Up | RectTransform, CanvasRenderer, Image, EventTrigger, UIButton
+                  Image - Hover [inactive] | RectTransform, CanvasRenderer, Image
+                  Image - Arrow Up | RectTransform, CanvasRenderer, Image
+                Down | RectTransform, CanvasRenderer, Image, EventTrigger, UIButton
+                  Image - Hover [inactive] | RectTransform, CanvasRenderer, Image
+                  Image - Arrow Down | RectTransform, CanvasRenderer, Image
+                Sliding Area [inactive] | RectTransform
+                  Handle | RectTransform, CanvasRenderer, Image
+          Container - Issues [inactive] | RectTransform, CanvasRenderer
+            Line - Horizontal | RectTransform, CanvasRenderer, Image
+            Scroll View | RectTransform, CanvasRenderer, Image, ScrollRect, UIScrollView
+              Viewport | RectTransform, CanvasRenderer, Image, Mask
+                Content | RectTransform, VerticalLayoutGroup, ContentSizeFitter
+              Line - Vertical | RectTransform, CanvasRenderer, Image
+              Close Button | RectTransform, CanvasRenderer, Image, EventTrigger, UIButton
+                Image - Hover [inactive] | RectTransform, CanvasRenderer, Image
+                Image - X | RectTransform, CanvasRenderer, Image
+              Scrollbar Vertical | RectTransform, CanvasRenderer, Scrollbar, UIButtonGroup
+                Line - Horizontal (1) [inactive] | RectTransform, CanvasRenderer, Image
+                Line - Horizontal (2) | RectTransform, CanvasRenderer, Image
+                Line - Horizontal (3) | RectTransform, CanvasRenderer, Image
+                Up | RectTransform, CanvasRenderer, Image, EventTrigger, UIButton
+                  Image - Hover [inactive] | RectTransform, CanvasRenderer, Image
+                  Image - Arrow Up | RectTransform, CanvasRenderer, Image
+                Down | RectTransform, CanvasRenderer, Image, EventTrigger, UIButton
+                  Image - Hover [inactive] | RectTransform, CanvasRenderer, Image
+                  Image - Arrow Down | RectTransform, CanvasRenderer, Image
+                Sliding Area [inactive] | RectTransform
+                  Handle | RectTransform, CanvasRenderer, Image
+        Panel - Right | RectTransform, CanvasRenderer, LayoutElement
+          Container - Status [inactive] | RectTransform, CanvasRenderer
+            Line - Horizontal | RectTransform, CanvasRenderer, Image
+            Scroll View | RectTransform, CanvasRenderer, Image, ScrollRect, UIScrollView
+              Viewport | RectTransform, CanvasRenderer, Image, Mask
+                Content | RectTransform, VerticalLayoutGroup, ContentSizeFitter
+                  Text - StatusDescription | RectTransform, CanvasRenderer, Text
+              Line - Vertical | RectTransform, CanvasRenderer, Image
+              Close Button [inactive] | RectTransform, CanvasRenderer, Image, EventTrigger, UIButton
+                Image - Hover [inactive] | RectTransform, CanvasRenderer, Image
+                Image - X | RectTransform, CanvasRenderer, Image
+              Scrollbar Vertical | RectTransform, CanvasRenderer, Scrollbar
+                Line - Horizontal (1) [inactive] | RectTransform, CanvasRenderer, Image
+                Line - Horizontal (2) | RectTransform, CanvasRenderer, Image
+                Line - Horizontal (3) | RectTransform, CanvasRenderer, Image
+                Up | RectTransform, CanvasRenderer, Image, EventTrigger, UIButton
+                  Image - Hover [inactive] | RectTransform, CanvasRenderer, Image
+                  Image - Arrow Up | RectTransform, CanvasRenderer, Image
+                Down | RectTransform, CanvasRenderer, Image, EventTrigger, UIButton
+                  Image - Hover [inactive] | RectTransform, CanvasRenderer, Image
+                  Image - Arrow Down | RectTransform, CanvasRenderer, Image
+                Sliding Area [inactive] | RectTransform
+                  Handle | RectTransform, CanvasRenderer, Image
+          Container - Scenes | RectTransform, CanvasRenderer
+            Line - Horizontal [inactive] | RectTransform, CanvasRenderer, Image
+            Scroll View | RectTransform, CanvasRenderer, Image, ScrollRect, UIScrollView
+              Viewport | RectTransform, CanvasRenderer, Image, Mask
+                Content | RectTransform, VerticalLayoutGroup, ContentSizeFitter, UIButtonGroup
+              Line - Vertical | RectTransform, CanvasRenderer, Image
+              Close Button [inactive] | RectTransform, CanvasRenderer, Image, EventTrigger, UIButton
+                Image - Hover [inactive] | RectTransform, CanvasRenderer, Image
+                Image - X | RectTransform, CanvasRenderer, Image
+              Scrollbar Vertical | RectTransform, CanvasRenderer, Scrollbar
+                Line - Horizontal (1) [inactive] | RectTransform, CanvasRenderer, Image
+                Line - Horizontal (2) | RectTransform, CanvasRenderer, Image
+                Line - Horizontal (3) | RectTransform, CanvasRenderer, Image
+                Up | RectTransform, CanvasRenderer, Image, EventTrigger, UIButton
+                  Image - Hover [inactive] | RectTransform, CanvasRenderer, Image
+                  Image - Arrow Up | RectTransform, CanvasRenderer, Image
+                Down | RectTransform, CanvasRenderer, Image, EventTrigger, UIButton
+                  Image - Hover [inactive] | RectTransform, CanvasRenderer, Image
+                  Image - Arrow Down | RectTransform, CanvasRenderer, Image
+                Sliding Area [inactive] | RectTransform
+                  Handle | RectTransform, CanvasRenderer, Image
+            Button - Open Scene [inactive] | RectTransform, CanvasRenderer, Image, LayoutElement, EventTrigger, UIButton
+              Text - Open Scene | RectTransform, CanvasRenderer, Text, Shadow
+      Top Menu | RectTransform, CanvasRenderer
+        Background | RectTransform, CanvasRenderer, Image
+        Left | RectTransform, CanvasRenderer, HorizontalLayoutGroup, UIButtonGroup
+          Image - Overview | RectTransform, CanvasRenderer, Image, LayoutElement, EventTrigger, UIButton
+            Image - Hover | RectTransform, CanvasRenderer, Image
+            Image - Edge | RectTransform, CanvasRenderer, Image
+            Text - Overview | RectTransform, CanvasRenderer, Text, Shadow
+          Image - Controls [inactive] | RectTransform, CanvasRenderer, Image, LayoutElement, EventTrigger, UIButton
+            Image - Hover | RectTransform, CanvasRenderer, Image
+            Image - Press | RectTransform, CanvasRenderer, Image
+            Image - Edge | RectTransform, CanvasRenderer, Image
+            Text - Controls | RectTransform, CanvasRenderer, Text, Shadow
+          Image - Issues [inactive] | RectTransform, CanvasRenderer, Image, LayoutElement, EventTrigger, UIButton
+            Text - Issues | RectTransform, CanvasRenderer, Text, Shadow
+            Image - Hover | RectTransform, CanvasRenderer, Image
+            Image - Edge | RectTransform, CanvasRenderer, Image
+        Right | RectTransform, CanvasRenderer, HorizontalLayoutGroup, UIButtonGroup
+          Image - Status [inactive] | RectTransform, CanvasRenderer, Image, EventTrigger, UIButton, LayoutElement
+            Image - Edge | RectTransform, CanvasRenderer, Image
+            Image - Hover | RectTransform, CanvasRenderer, Image
+            Text - Status | RectTransform, CanvasRenderer, Text, Shadow
+          Image - Scenes | RectTransform, CanvasRenderer, Image, EventTrigger, UIButton
+            Image - Hover | RectTransform, CanvasRenderer, Image
+            Image - Edge | RectTransform, CanvasRenderer, Image
+            Text - Scenes | RectTransform, CanvasRenderer, Text, Shadow
+      Title | RectTransform, CanvasRenderer
+        Line | RectTransform, CanvasRenderer, Image
+          Highlight | RectTransform, CanvasRenderer, Image
+        Background | RectTransform, CanvasRenderer, Image
+        Text - Title | RectTransform, CanvasRenderer, Text, Shadow
+    Side Menu | RectTransform, VerticalLayoutGroup
+      Menu - View Mode [inactive] | RectTransform, CanvasRenderer
+        Button - Collapse | RectTransform, CanvasRenderer, Image, EventTrigger, UIToggleButton
+          Image - Background [inactive] | RectTransform, CanvasRenderer, Image
+          Image - Edge | RectTransform, CanvasRenderer, Image
+          Icon - Default | RectTransform, CanvasRenderer, Image
+          Icon - Active [inactive] | RectTransform, CanvasRenderer, Image
+        Panel - Information | RectTransform
+          Image - Background | RectTransform, CanvasRenderer, Image
+          Image - Edge | RectTransform, CanvasRenderer, Image
+          Text | RectTransform, CanvasRenderer, Text, Shadow
+      Menu - Lock [inactive] | RectTransform, CanvasRenderer
+        Button - Lock | RectTransform, CanvasRenderer, Image, EventTrigger, UIToggleButton
+          Image - Background [inactive] | RectTransform, CanvasRenderer, Image
+          Image - Edge | RectTransform, CanvasRenderer, Image
+          Icon - Default | RectTransform, CanvasRenderer, Image
+          Icon - Active [inactive] | RectTransform, CanvasRenderer, Image
+        Panel - Information | RectTransform
+          Image - Background | RectTransform, CanvasRenderer, Image
+          Image - Edge | RectTransform, CanvasRenderer, Image
+          Text | RectTransform, CanvasRenderer, Text, Shadow
+      Menu - Distance [inactive] | RectTransform, CanvasRenderer
+        Button - Distance | RectTransform, CanvasRenderer, Image, EventTrigger, UIToggleButton
+          Image - Background | RectTransform, CanvasRenderer, Image
+          Image - Edge | RectTransform, CanvasRenderer, Image
+          Icon - Default | RectTransform, CanvasRenderer
+            Icon - Pin | RectTransform, CanvasRenderer, Image
+            Icon - Arrow Up | RectTransform, CanvasRenderer, Image
+            Icon - Arrow Down | RectTransform, CanvasRenderer, Image
+          Icon - Active [inactive] | RectTransform, CanvasRenderer
+            Icon - Pin | RectTransform, CanvasRenderer, Image
+            Icon - Arrow Up | RectTransform, CanvasRenderer, Image
+            Icon - Arrow Down | RectTransform, CanvasRenderer, Image
+          Icon - Disabled [inactive] | RectTransform, CanvasRenderer
+            Icon - Pin | RectTransform, CanvasRenderer, Image
+            Icon - Arrow Up | RectTransform, CanvasRenderer, Image
+            Icon - Arrow Down | RectTransform, CanvasRenderer, Image
+        Panel - Information | RectTransform
+          Image - Background | RectTransform, CanvasRenderer, Image
+          Image - Edge | RectTransform, CanvasRenderer, Image
+          Text | RectTransform, CanvasRenderer, Text, Shadow
+      Menu - Quit | RectTransform, CanvasRenderer
+        Button - Quit | RectTransform, CanvasRenderer, Image, EventTrigger, UIToggleButton
+          Image - Background | RectTransform, CanvasRenderer, Image
+          Image - Edge | RectTransform, CanvasRenderer, Image
+          Icon - Default | RectTransform, CanvasRenderer, Image
+        Panel - Information | RectTransform
+          Image - Background | RectTransform, CanvasRenderer, Image
+          Image - Edge | RectTransform, CanvasRenderer, Image
+          Text | RectTransform, CanvasRenderer, Text, Shadow
+      Drag Instructions | RectTransform, CanvasGroup
+        Image - Background | RectTransform, CanvasRenderer, Image
+        Image - Edge | RectTransform, CanvasRenderer, Image
+        Text | RectTransform, CanvasRenderer, Text, Shadow
+    Backside [inactive] | Transform, MeshFilter, MeshRenderer
+```
+
+</details>
+
+### Objects created at runtime
+
+| Object or component | Purpose |
+| --- | --- |
+| `Pinpoint Spatial Mesh` | Hosts the `ARMeshManager`. Spatial mesh chunks use mesh filters and colliders, with their mesh renderers disabled. |
+| `ARAnchorManager` | Added to the XR origin if needed to manage session anchors. |
+| `PlacementPreview` | Shows a temporary sphere at the current valid hit. It does not participate in marker selection or surface collision. |
+| `Marker` | Instantiated from the [marker prefab](Assets/Pinpoint/Prefabs/Marker.prefab). Its mesh filter and renderer draw the sphere, its sphere collider makes it selectable, and `PinpointMarkerView` controls the display. The marker model stores the observation. A newly placed marker gets an `ARAnchor` when anchoring is available. The rectangular status badge is disabled. |

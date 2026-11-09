@@ -3,6 +3,7 @@ using UnityEngine;
 
 public class PinpointSessionStorage
 {
+    // C:\Users\<user>\AppData\LocalLow\Magic Leap\Magic Leap Unity Examples
     public static string DefaultPath =>
         Path.Combine(Application.persistentDataPath, "pinpoint_session.json");
 
@@ -30,6 +31,7 @@ public class PinpointSessionStorage
 
 public static class PinpointAnalysisExportStorage
 {
+    // C:\Users\<User>\AppData\LocalLow\Magic Leap\Magic Leap Unity Examples
     public static string DefaultPath =>
         Path.Combine(Application.persistentDataPath, "pinpoint_analysis_export.json");
 
