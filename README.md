@@ -4,6 +4,7 @@ Pinpoint is a Unity prototype for recording spatial observations in shipbuilding
 
 - [Pinpoint_SIM](Assets/Scenes/Pinpoint_SIM.unity) runs in the Unity Editor with mouse and keyboard controls and virtual placement surfaces.
 - [Pinpoint_ML](Assets/Scenes/Pinpoint_ML.unity) runs on Magic Leap 2 and uses the controller to place markers on mapped physical surfaces. [MainMenu](Assets/Scenes/MainMenu.unity) opens `Pinpoint_ML`.
+- [Pinpoint_MQ](Assets/Scenes/Pinpoint_MQ.unity) placeholder for future Meta Quest implementation.
 
 ## Run the simulator
 
@@ -15,11 +16,11 @@ The simulator starts in Select mode. Click a marker to select it or click empty 
 
 | Action | Button | Shortcut |
 | --- | --- | --- |
-| Switch between selection and placement | **Select Marker** / **Place Marker** | `P` |
-| Clear the current session | **New Observation** | `N` |
-| Save the current session | **Save Observation** | `S` |
-| Reload the last saved session | **Load Last Observation** | `L` |
-| Write an observation export | **Export Observation** | `E` |
+| Switch between marker selection and placement | **Select Marker** / **Place Marker** | `P` |
+| Create a new Structured Observation (SO) | **New Observation** | `N` |
+| Save the current SO as JSON | **Save Observation** | `S` |
+| Reload the last saved SO | **Load Last Observation** | `L` |
+| Export SO for GenAI consumption as JSON | **Export Observation** | `E` |
 | Remove the selected marker | **Delete Marker** | `Delete` / `Backspace` |
 
 The details panel shows the selected marker's ID, creation and update times, and editable fields. Drag the panel by its handle. A selected sphere turns white. Unselected spheres use their severity color. `Save Observation*` indicates unsaved changes.
@@ -31,16 +32,16 @@ The details panel shows the selected marker's ID, creation and update times, and
 | `Main Camera` | Renders the simulator view and provides the camera used to aim with the mouse. |
 | `Directional Light` | Lights the virtual scene. |
 | `Ground` and `Cube` | Provide visible virtual placement surfaces and colliders for pointer hits. |
-| `Pinpoint` | Hosts the marker interaction controller and simulator anchor provider. Its `MousePointerRayProvider` child converts mouse and keyboard input into pointer rays and app actions. |
-| `Canvas` | Hosts `SessionToolbar`, which contains the mode and session controls, and `MarkerDetailsPanel`, which contains the drag handle, marker trace, editable fields, and delete button. |
+| `Pinpoint` | Hosts the marker interaction controls and simulator anchor provider. Its `MousePointerRayProvider` child converts mouse and keyboard input into pointer rays and app actions. |
+| `Canvas` | Hosts `SessionToolbar`, which contains the mode and observation controls, and `MarkerDetailsPanel`, which contains the drag handle, marker trace, editable fields, and delete button for markers. |
 | `EventSystem` | Routes pointer input to the UI. |
 
 ## Run on Magic Leap 2
 
-The project uses the Magic Leap Unity Examples 2.6.0 installation as its base. The current project is configured for Unity 6.3 LTS (`6000.3.10f1`), OpenXR `1.16.1`, and Android x86-64. For a new workstation, start with a local copy of the matching Examples installation from Magic Leap Hub, then overlay the Pinpoint project files, keeping their Unity `.meta` files and relative paths together.
+The project uses the Magic Leap Unity Examples 2.6.0 installation as its base. The current project is configured for Unity 6.3 LTS (`6000.3.10f1`), OpenXR `1.16.1`, and Android x86-64. Unity 6.3 no longer supports creating new projects for Magic Leap 2 and future versions of OpenXR will no longer support Magic Leap 2.  Existing projects are still supported so that is why we base Pinpoint on top of the existing Magic Leap 2 examples project.
 
-1. Open the project in Unity. Use the Android build profile and check that `MainMenu` is first and `Pinpoint_ML` is enabled in the scene list.
-2. Build and run on Magic Leap 2. Open the installed **Magic Leap Unity Examples** app, select **Magic Leap 2 Examples** on its opening screen, then choose **Pinpoint_ML** at the top of the examples menu. The examples chooser belongs to `MainMenu`. Inside `Pinpoint_ML`, the inherited `Examples` interface is disabled.
+1. Open the project in Unity. Use the Android build profile and check that `MainMenu` is first and `Pinpoint_ML` is enabled in the scene list.  This controls which application examples you see under Magic Leap Unity Examples/Main Menu with Pinpoint_ML being at the top.
+2. Build and run on Magic Leap 2. Open the installed **Magic Leap Unity Examples** app then choose **Pinpoint_ML** at the top of the examples menu. The examples chooser belongs to `MainMenu` Scene defined in Build Profiles. The 'Exmples' component in the Pinpoint_ML scene hierarchy is disabled and can be used as a template for a Pinpoint sub-menu of modes perhaps.
 3. Grant spatial mapping permission if prompted. Start with a stationary table or wall and look around the surface so the headset can map it.
 4. `Pinpoint_ML` starts in **Place** mode. Aim the controller at the surface. A sphere previews a valid hit, and the trigger places a marker. Press the bumper to toggle **Place** and **Select**. In **Select** mode, aim at a marker and press the trigger to select it.
 
@@ -53,7 +54,7 @@ Pinpoint writes both files to Unity's `Application.persistentDataPath`. On Windo
 | File | Contents |
 | --- | --- |
 | `pinpoint_session.json` | Reloadable session with marker IDs, fields, timestamps, positions, and serialized anchor data. |
-| `pinpoint_analysis_export.json` | Structured marker observations for review or external analysis. |
+| `pinpoint_analysis_export.json` | Structured observations for review, external analysis, persistence and/or GenAI submission. |
 
 Marker IDs are 32-character GUID strings. Creation and update timestamps are stored in ISO 8601 UTC and shown in UTC in the marker details.
 
