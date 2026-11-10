@@ -95,7 +95,7 @@ namespace MagicLeap.Examples
 
         [Header("Custom scene menu")]
         [SerializeField] private bool useCustomSceneMenu = false;
-        [SerializeField] private string menuSceneName = "Pinpoint_XR";
+        [SerializeField] private string menuSceneName = "Pinpoint_ML";
         [SerializeField] private string menuEntryLabel = "Place Marker";
         private string selectedScene;
         private Canvas _canvas;

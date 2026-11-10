@@ -1,6 +1,6 @@
 # Pinpoint
 
-Pinpoint is a Unity prototype for recording spatial observations in shipbuilding and industrial environments. Place a spherical marker, record its title, severity, status, and notes, then save or export the observations as JSON.
+Pinpoint is a Unity prototype for recording spatial observations in shipbuilding and industrial environments. Place a marker, record its title, severity, status, and notes, attach multi-media, voice-to-text then save or export the observations as JSON.  Observations can then be fed into GenAI for feedback, help, instructions, 3D model overlay or agentic execution.
 
 - [Pinpoint_SIM](Assets/Scenes/Pinpoint_SIM.unity) runs in the Unity Editor with mouse and keyboard controls and virtual placement surfaces.
 - [Pinpoint](Assets/Scenes/Pinpoint.unity) runs on Magic Leap 2 and uses the controller to place markers on mapped physical surfaces. [MainMenu](Assets/Scenes/MainMenu.unity) opens the headset scene.
