@@ -9,7 +9,7 @@ EditorBuildSettings:
     path: Assets/Scenes/MainMenu.unity
     guid: 12b402da0f97fc54a8a6e872c55e2b3c
   - enabled: 1
-    path: Assets/Scenes/Pinpoint.unity
+    path: Assets/Scenes/Pinpoint_ML.unity
     guid: 30624a998ff5fab4e8d22353938655a1
   - enabled: 1
     path: Assets/Scenes/HelloCube.unity

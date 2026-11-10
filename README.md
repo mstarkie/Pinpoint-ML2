@@ -3,7 +3,7 @@
 Pinpoint is a Unity prototype for recording spatial observations in shipbuilding and industrial environments. Place a marker, record its title, severity, status, and notes, attach multi-media, voice-to-text then save or export the observations as JSON.  Observations can then be fed into GenAI for feedback, help, instructions, 3D model overlay or agentic execution.
 
 - [Pinpoint_SIM](Assets/Scenes/Pinpoint_SIM.unity) runs in the Unity Editor with mouse and keyboard controls and virtual placement surfaces.
-- [Pinpoint](Assets/Scenes/Pinpoint.unity) runs on Magic Leap 2 and uses the controller to place markers on mapped physical surfaces. [MainMenu](Assets/Scenes/MainMenu.unity) opens the headset scene.
+- [Pinpoint_ML](Assets/Scenes/Pinpoint_ML.unity) runs on Magic Leap 2 and uses the controller to place markers on mapped physical surfaces. [MainMenu](Assets/Scenes/MainMenu.unity) opens `Pinpoint_ML`.
 
 ## Run the simulator
 
@@ -39,10 +39,10 @@ The details panel shows the selected marker's ID, creation and update times, and
 
 The project uses the Magic Leap Unity Examples 2.6.0 installation as its base. The current project is configured for Unity 6.3 LTS (`6000.3.10f1`), OpenXR `1.16.1`, and Android x86-64. For a new workstation, start with a local copy of the matching Examples installation from Magic Leap Hub, then overlay the Pinpoint project files, keeping their Unity `.meta` files and relative paths together.
 
-1. Open the project in Unity. Use the Android build profile and check that `MainMenu` is first and `Pinpoint` is enabled in the scene list.
-2. Build and run on Magic Leap 2. Open the installed **Magic Leap Unity Examples** app, select **Magic Leap 2 Examples** on its opening screen, then choose **Pinpoint** at the top of the examples menu. The examples chooser belongs to `MainMenu`. Inside `Pinpoint`, the inherited `Examples` interface is disabled.
+1. Open the project in Unity. Use the Android build profile and check that `MainMenu` is first and `Pinpoint_ML` is enabled in the scene list.
+2. Build and run on Magic Leap 2. Open the installed **Magic Leap Unity Examples** app, select **Magic Leap 2 Examples** on its opening screen, then choose **Pinpoint_ML** at the top of the examples menu. The examples chooser belongs to `MainMenu`. Inside `Pinpoint_ML`, the inherited `Examples` interface is disabled.
 3. Grant spatial mapping permission if prompted. Start with a stationary table or wall and look around the surface so the headset can map it.
-4. Pinpoint starts in **Place** mode. Aim the controller at the surface. A sphere previews a valid hit, and the trigger places a marker. Press the bumper to toggle **Place** and **Select**. In **Select** mode, aim at a marker and press the trigger to select it.
+4. `Pinpoint_ML` starts in **Place** mode. Aim the controller at the surface. A sphere previews a valid hit, and the trigger places a marker. Press the bumper to toggle **Place** and **Select**. In **Select** mode, aim at a marker and press the trigger to select it.
 
 Placement requires a hit on the spatial mesh. The mesh is invisible and its colliders remain active. Physical anchors hold markers in place during the current headset session. A black or reflective surface may have gaps in the mesh, so the ray can pass through without showing a placement preview.
 
@@ -65,9 +65,9 @@ Marker IDs are 32-character GUID strings. Creation and update timestamps are sto
 4. Save the session, clear it with **New Observation**, then choose **Load Last Observation**. Check that the marker and its details are restored.
 5. Export the observations and open `pinpoint_analysis_export.json` in the app data directory.
 
-## Headset scene hierarchy
+## Pinpoint_ML scene hierarchy
 
-These are the top-level objects in the saved headset scene.
+These are the top-level objects in `Pinpoint_ML`.
 
 | GameObject | Purpose |
 | --- | --- |
@@ -76,8 +76,9 @@ These are the top-level objects in the saved headset scene.
 | `ML Rig` | Supplies the tracked headset camera and controller. The XR Origin defines their reference frame, the input manager enables their actions, and AR Session runs the AR lifecycle. |
 | `SceneLauncher` | Disabled example helper that can load a scene from a command-line argument. |
 | `Examples` | Disabled instance of the inherited Magic Leap interface. It contains the example navigation, information panels, and controls for moving and locking the menu. |
-| `MarkerCanvas` | Screen-space interface for marker and session controls. |
-| `MarkerInteraction` | Connects headset input to marker placement, selection, editing, and session data. |
+| `MagicLeapPlatform` | Hosts the Magic Leap controller input and starts spatial mapping and anchoring. |
+| `PinpointApp` | Shared prefab containing `MarkerCanvas` and `MarkerInteraction`. |
+| `MousePointerRayProvider` | Standalone mouse input object. The headset scene uses `MagicLeapPlatform` for aiming and input. |
 
 The inventories below include each saved child and its attached components, including children inherited from prefabs. `[inactive]` marks an object whose own saved active flag is off. An inactive parent also suppresses its descendants.
 
@@ -85,7 +86,7 @@ The inventories below include each saved child and its attached components, incl
 
 Under `ML Rig`, `Camera Offset` is the common tracking offset for `Main Camera` and `Controller`. The camera uses the headset pose and provides the audio listener. The controller uses the tracked controller pose and input actions. Its XR ray interactor and line components provide XR interaction and display the aiming ray.
 
-On `MarkerInteraction`, `PinpointSimulatorController` is the shared interaction and session controller. `PinpointHeadsetInput` supplies the headset ray, trigger, and bumper and initializes spatial mapping and anchoring. `SimulatorMarkerAnchorProvider` handles the coordinate data used for saving and loading. The `MousePointerRayProvider` child supplies a camera ray for mouse-based interaction. The headset scene's active input and ray references point to `PinpointHeadsetInput`.
+Inside `PinpointApp`, `MarkerCanvas` holds the marker and session UI and `MarkerInteraction` hosts the shared `PinpointSimulatorController`. `SimulatorMarkerAnchorProvider` handles the coordinate data used for saving and loading. The `Pinpoint_ML` scene instance gets its camera from `ML Rig` and its aiming ray, trigger, and bumper from `PinpointHeadsetInput` on `MagicLeapPlatform`.
 
 ```text
 Directional Light | Transform, Light, UniversalAdditionalLightData
@@ -95,8 +96,10 @@ ML Rig | Transform, XROrigin, InputActionManager, ARSession
     Main Camera | Transform, Camera, AudioListener, TrackedPoseDriver, UniversalAdditionalCameraData
     Controller | Transform, TrackedPoseDriver, ActionBasedController, XRRayInteractor, LineRenderer, XRInteractorLineVisual, SortingGroup
 SceneLauncher [inactive] | Transform, CommandLineSceneLauncher
-MarkerInteraction | Transform, PinpointSimulatorController, SimulatorMarkerAnchorProvider, PinpointHeadsetInput
-  MousePointerRayProvider | Transform, MousePointerRayProvider
+MagicLeapPlatform | Transform, PinpointHeadsetInput
+MousePointerRayProvider | Transform, MousePointerRayProvider
+PinpointApp | Transform
+  MarkerInteraction | Transform, PinpointSimulatorController, SimulatorMarkerAnchorProvider
 ```
 
 ### MarkerCanvas
@@ -109,67 +112,68 @@ MarkerInteraction | Transform, PinpointSimulatorController, SimulatorMarkerAncho
 <summary>MarkerCanvas children and components</summary>
 
 ```text
-MarkerCanvas | RectTransform, Canvas, CanvasScaler, GraphicRaycaster
-  SessionToolbar | RectTransform, ContentSizeFitter
-    SelectModeButton | RectTransform, CanvasRenderer, Image, Button
-      Text (TMP) | RectTransform, CanvasRenderer, TextMeshProUGUI
-    PlaceModeButton | RectTransform, CanvasRenderer, Image, Button
-      Text (TMP) | RectTransform, CanvasRenderer, TextMeshProUGUI
-    NewButton | RectTransform, CanvasRenderer, Image, Button
-      Text (TMP) | RectTransform, CanvasRenderer, TextMeshProUGUI
-    SaveButton | RectTransform, CanvasRenderer, Image, Button
-      Text (TMP) | RectTransform, CanvasRenderer, TextMeshProUGUI
-    LoadButton | RectTransform, CanvasRenderer, Image, Button
-      Text (TMP) | RectTransform, CanvasRenderer, TextMeshProUGUI
-    ExportAnalysisButton | RectTransform, CanvasRenderer, Image, Button
-      Text (TMP) | RectTransform, CanvasRenderer, TextMeshProUGUI
-    SessionStatusText | RectTransform, CanvasRenderer, TextMeshProUGUI
-  MarkerDetailsPanel | RectTransform, CanvasRenderer, Image, MarkerDetailsPanel, DraggablePanelController
-    ContentRoot | RectTransform, VerticalLayoutGroup, ContentSizeFitter
-      PanelDragHandle | RectTransform, CanvasRenderer, Image, UIPointerPanelDragInputProvider
-      MarkerIdLabel | RectTransform, CanvasRenderer, TextMeshProUGUI
-      MarkerIdText | RectTransform, CanvasRenderer, TextMeshProUGUI
-      MarkerTraceText | RectTransform, CanvasRenderer, TextMeshProUGUI
-      TitleLabel | RectTransform, CanvasRenderer, TextMeshProUGUI
-      TitleInput | RectTransform, CanvasRenderer, Image, TMP_InputField
-        Text Area | RectTransform, RectMask2D
-          Placeholder | RectTransform, CanvasRenderer, TextMeshProUGUI, LayoutElement
-          Text | RectTransform, CanvasRenderer, TextMeshProUGUI
-      SeverityLabel | RectTransform, CanvasRenderer, TextMeshProUGUI
-      SeverityDropdown | RectTransform, CanvasRenderer, Image, TMP_Dropdown
-        Label | RectTransform, CanvasRenderer, TextMeshProUGUI
-        Arrow | RectTransform, CanvasRenderer, Image
-        Template [inactive] | RectTransform, CanvasRenderer, Image, ScrollRect
-          Viewport | RectTransform, Mask, CanvasRenderer, Image
-            Content | RectTransform
-              Item | RectTransform, Toggle
-                Item Background | RectTransform, CanvasRenderer, Image
-                Item Checkmark | RectTransform, CanvasRenderer, Image
-                Item Label | RectTransform, CanvasRenderer, TextMeshProUGUI
-          Scrollbar | RectTransform, CanvasRenderer, Image, Scrollbar
-            Sliding Area | RectTransform
-              Handle | RectTransform, CanvasRenderer, Image
-      StatusLabel | RectTransform, CanvasRenderer, TextMeshProUGUI
-      StatusDropdown | RectTransform, CanvasRenderer, Image, TMP_Dropdown
-        Label | RectTransform, CanvasRenderer, TextMeshProUGUI
-        Arrow | RectTransform, CanvasRenderer, Image
-        Template [inactive] | RectTransform, CanvasRenderer, Image, ScrollRect
-          Viewport | RectTransform, Mask, CanvasRenderer, Image
-            Content | RectTransform
-              Item | RectTransform, Toggle
-                Item Background | RectTransform, CanvasRenderer, Image
-                Item Checkmark | RectTransform, CanvasRenderer, Image
-                Item Label | RectTransform, CanvasRenderer, TextMeshProUGUI
-          Scrollbar | RectTransform, CanvasRenderer, Image, Scrollbar
-            Sliding Area | RectTransform
-              Handle | RectTransform, CanvasRenderer, Image
-      RawNoteLabel | RectTransform, CanvasRenderer, TextMeshProUGUI
-      RawNoteInput | RectTransform, CanvasRenderer, Image, TMP_InputField
-        Text Area | RectTransform, RectMask2D
-          Placeholder | RectTransform, CanvasRenderer, TextMeshProUGUI, LayoutElement
-          Text | RectTransform, CanvasRenderer, TextMeshProUGUI
-      DeleteButton | RectTransform, CanvasRenderer, Image, Button
+PinpointApp
+  MarkerCanvas | RectTransform, Canvas, CanvasScaler, GraphicRaycaster
+    SessionToolbar | RectTransform, ContentSizeFitter
+      SelectModeButton | RectTransform, CanvasRenderer, Image, Button
         Text (TMP) | RectTransform, CanvasRenderer, TextMeshProUGUI
+      PlaceModeButton | RectTransform, CanvasRenderer, Image, Button
+        Text (TMP) | RectTransform, CanvasRenderer, TextMeshProUGUI
+      NewButton | RectTransform, CanvasRenderer, Image, Button
+        Text (TMP) | RectTransform, CanvasRenderer, TextMeshProUGUI
+      SaveButton | RectTransform, CanvasRenderer, Image, Button
+        Text (TMP) | RectTransform, CanvasRenderer, TextMeshProUGUI
+      LoadButton | RectTransform, CanvasRenderer, Image, Button
+        Text (TMP) | RectTransform, CanvasRenderer, TextMeshProUGUI
+      ExportAnalysisButton | RectTransform, CanvasRenderer, Image, Button
+        Text (TMP) | RectTransform, CanvasRenderer, TextMeshProUGUI
+      SessionStatusText | RectTransform, CanvasRenderer, TextMeshProUGUI
+    MarkerDetailsPanel | RectTransform, CanvasRenderer, Image, MarkerDetailsPanel, DraggablePanelController
+      ContentRoot | RectTransform, VerticalLayoutGroup, ContentSizeFitter
+        PanelDragHandle | RectTransform, CanvasRenderer, Image, UIPointerPanelDragInputProvider
+        MarkerIdLabel | RectTransform, CanvasRenderer, TextMeshProUGUI
+        MarkerIdText | RectTransform, CanvasRenderer, TextMeshProUGUI
+        MarkerTraceText | RectTransform, CanvasRenderer, TextMeshProUGUI
+        TitleLabel | RectTransform, CanvasRenderer, TextMeshProUGUI
+        TitleInput | RectTransform, CanvasRenderer, Image, TMP_InputField
+          Text Area | RectTransform, RectMask2D
+            Placeholder | RectTransform, CanvasRenderer, TextMeshProUGUI, LayoutElement
+            Text | RectTransform, CanvasRenderer, TextMeshProUGUI
+        SeverityLabel | RectTransform, CanvasRenderer, TextMeshProUGUI
+        SeverityDropdown | RectTransform, CanvasRenderer, Image, TMP_Dropdown
+          Label | RectTransform, CanvasRenderer, TextMeshProUGUI
+          Arrow | RectTransform, CanvasRenderer, Image
+          Template [inactive] | RectTransform, CanvasRenderer, Image, ScrollRect
+            Viewport | RectTransform, Mask, CanvasRenderer, Image
+              Content | RectTransform
+                Item | RectTransform, Toggle
+                  Item Background | RectTransform, CanvasRenderer, Image
+                  Item Checkmark | RectTransform, CanvasRenderer, Image
+                  Item Label | RectTransform, CanvasRenderer, TextMeshProUGUI
+            Scrollbar | RectTransform, CanvasRenderer, Image, Scrollbar
+              Sliding Area | RectTransform
+                Handle | RectTransform, CanvasRenderer, Image
+        StatusLabel | RectTransform, CanvasRenderer, TextMeshProUGUI
+        StatusDropdown | RectTransform, CanvasRenderer, Image, TMP_Dropdown
+          Label | RectTransform, CanvasRenderer, TextMeshProUGUI
+          Arrow | RectTransform, CanvasRenderer, Image
+          Template [inactive] | RectTransform, CanvasRenderer, Image, ScrollRect
+            Viewport | RectTransform, Mask, CanvasRenderer, Image
+              Content | RectTransform
+                Item | RectTransform, Toggle
+                  Item Background | RectTransform, CanvasRenderer, Image
+                  Item Checkmark | RectTransform, CanvasRenderer, Image
+                  Item Label | RectTransform, CanvasRenderer, TextMeshProUGUI
+            Scrollbar | RectTransform, CanvasRenderer, Image, Scrollbar
+              Sliding Area | RectTransform
+                Handle | RectTransform, CanvasRenderer, Image
+        RawNoteLabel | RectTransform, CanvasRenderer, TextMeshProUGUI
+        RawNoteInput | RectTransform, CanvasRenderer, Image, TMP_InputField
+          Text Area | RectTransform, RectMask2D
+            Placeholder | RectTransform, CanvasRenderer, TextMeshProUGUI, LayoutElement
+            Text | RectTransform, CanvasRenderer, TextMeshProUGUI
+        DeleteButton | RectTransform, CanvasRenderer, Image, Button
+          Text (TMP) | RectTransform, CanvasRenderer, TextMeshProUGUI
 ```
 
 </details>
