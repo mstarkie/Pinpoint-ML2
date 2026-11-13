@@ -8,25 +8,31 @@ using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.XR;
 using UnityEngine.XR.ARFoundation;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.OpenXR;
 /**
     Reads the Magic Leap controller’s pointing pose and converts it to Unity world coordinates. It routes the 
-    trigger to the existing scene action and the bumper to the existing Place/Select toggle. It also 
+    trigger to the existing scene action and the bumper to Place/Select and the menu button to menu visibility. It also 
     requests spatial mapping permission and starts an ARMeshManager with the Meshing example’s collider prefab.
 */
-public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, IPinpointInteractionInputProvider
+public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, IPinpointInteractionInputProvider, IMarkerMenuPresenter
 {
     [SerializeField] private Camera headsetCamera;
     [SerializeField] private MeshFilter meshPrefab;
+    [SerializeField] private RectTransform markerCanvas;
+    [SerializeField] private Vector3 markerCanvasOffset = new(0f, 0.07f, 0.9f);
 
     private MagicLeapController controller;
     private XROrigin xrOrigin;
+    private XRRayInteractor uiRayInteractor;
+    private MarkerDetailsPanel markerDetailsPanel;
     private GameObject meshHost;
     private ARMeshManager meshManager;
     private ARAnchorManager anchorManager;
     private bool addedAnchorManager;
     private bool triggerPressed;
     private bool bumperPressed;
+    private bool positionMenuOnNextFrame = true;
 
     private IEnumerator Start()
     {
@@ -47,9 +53,13 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
             yield break;
         }
 
+        uiRayInteractor = xrOrigin.GetComponentInChildren<XRRayInteractor>();
+        if (markerCanvas != null)
+            markerDetailsPanel = markerCanvas.GetComponentInChildren<MarkerDetailsPanel>(true);
         controller = MagicLeapController.Instance;
         controller.TriggerPressed += OnTrigger;
         controller.BumperPressed += OnBumper;
+        controller.MenuPressed += OnMenu;
 
         yield return new WaitUntil(MagicLeap.Examples.Utils.AreSubsystemsLoaded<XRMeshSubsystem>);
         anchorManager = xrOrigin.GetComponent<ARAnchorManager>();
@@ -62,6 +72,22 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
         Permissions.RequestPermission(Permissions.SpatialMapping,
             _ => StartMeshing(meshing),
             permission => Debug.LogWarning($"Pinpoint cannot scan surfaces without {permission}.", this));
+    }
+
+    private void LateUpdate()
+    {
+        if (!positionMenuOnNextFrame || markerCanvas == null ||
+            !markerCanvas.gameObject.activeInHierarchy || headsetCamera == null)
+            return;
+
+        Transform view = headsetCamera.transform;
+        Vector3 levelForward = Vector3.ProjectOnPlane(view.forward, Vector3.up);
+        if (levelForward.sqrMagnitude < 0.0001f)
+            levelForward = Vector3.Cross(view.right, Vector3.up);
+
+        Quaternion levelRotation = Quaternion.LookRotation(levelForward, Vector3.up);
+        markerCanvas.SetPositionAndRotation(view.TransformPoint(markerCanvasOffset), levelRotation);
+        positionMenuOnNextFrame = false;
     }
 
     private void StartMeshing(MagicLeapMeshingFeature meshing)
@@ -106,24 +132,49 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
 
     public bool IsSceneActionBlockedByUi() =>
         controller == null || !controller.IsTracked ||
+        (uiRayInteractor != null && uiRayInteractor.TryGetCurrentUIRaycastResult(out _)) ||
         (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject(-1));
 
     public bool WasSceneActionRequested()
     {
         bool pressed = triggerPressed;
         triggerPressed = false;
-        return pressed && controller != null && controller.IsTracked;
+        if (!pressed || controller == null || !controller.IsTracked)
+            return false;
+
+        return markerDetailsPanel == null || !markerDetailsPanel.TryHandleClosePress(GetPointerRay());
     }
 
     public bool WasTogglePlacementModeRequested()
     {
         bool pressed = bumperPressed;
         bumperPressed = false;
-        return pressed && !IsSceneActionBlockedByUi();
+        return pressed;
     }
 
     private void OnTrigger(InputAction.CallbackContext _) => triggerPressed = true;
+
     private void OnBumper(InputAction.CallbackContext _) => bumperPressed = true;
+
+    private void OnMenu(InputAction.CallbackContext _)
+    {
+        if (markerCanvas == null)
+            return;
+
+        if (markerCanvas.gameObject.activeSelf)
+            markerCanvas.gameObject.SetActive(false);
+        else
+            ShowMarkerMenu();
+    }
+
+    public void ShowMarkerMenu()
+    {
+        if (markerCanvas == null || markerCanvas.gameObject.activeSelf)
+            return;
+
+        positionMenuOnNextFrame = true;
+        markerCanvas.gameObject.SetActive(true);
+    }
 
     public bool IsTextInputActive() => false;
     public bool WasSaveRequested() => false;
@@ -139,6 +190,7 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
         {
             controller.TriggerPressed -= OnTrigger;
             controller.BumperPressed -= OnBumper;
+            controller.MenuPressed -= OnMenu;
         }
         if (meshHost != null)
         {

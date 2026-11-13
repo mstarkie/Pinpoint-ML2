@@ -11,6 +11,11 @@ public interface IPointerRayProvider
     Ray GetPointerRay();
 }
 
+public interface IMarkerMenuPresenter
+{
+    void ShowMarkerMenu();
+}
+
 public interface IPinpointInteractionInputProvider
 {
     bool WasSceneActionRequested();

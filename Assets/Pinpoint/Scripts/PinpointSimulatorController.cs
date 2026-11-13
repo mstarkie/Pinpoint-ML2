@@ -59,7 +59,8 @@ public class PinpointSimulatorController : MonoBehaviour
     private ColorBlock _selectModeButtonDefaultColors;
     private ColorBlock _placeModeButtonDefaultColors;
     private bool _modeButtonColorsCaptured;
-    private bool _isDirty;
+    private readonly HashSet<GameObject> _editedMarkers = new();
+    private bool HasUnsavedEdits => _editedMarkers.Count > 0;
     private bool _isAnalyzingWithAi;
     private string _lastSavedAtUtc;
     private const string SaveCleanLabel = "Save Observation";
@@ -87,6 +88,7 @@ public class PinpointSimulatorController : MonoBehaviour
         if (detailsPanel != null)
         {
             detailsPanel.OnMarkerEdited = MarkDirty;
+            detailsPanel.OnCloseRequested = CloseMarkerDetails;
         }
 
         EnsureAiFeedbackDisplay();
@@ -179,6 +181,8 @@ public class PinpointSimulatorController : MonoBehaviour
         if (TryRaycastScene(out RaycastHit hit, false) && hit.collider.CompareTag("PinpointMarker"))
         {
             SelectMarker(hit.collider.gameObject);
+            if (_interactionInputProvider is IMarkerMenuPresenter menuPresenter)
+                menuPresenter.ShowMarkerMenu();
             return;
         }
 
@@ -209,10 +213,9 @@ public class PinpointSimulatorController : MonoBehaviour
             return false;
         }
 
-        var marker = Instantiate(markerPrefab, position, Quaternion.identity);
+        var marker = InstantiateMarker(position, Quaternion.identity);
         if (anchorPlacedMarkers)
         {
-            marker.transform.localScale *= 0.12f;
             var anchor = marker.AddComponent<ARAnchor>();
             if (!anchor.enabled)
             {
@@ -232,9 +235,17 @@ public class PinpointSimulatorController : MonoBehaviour
 
         _markers.Add(marker);
         SelectMarker(marker);
-        MarkDirty();
         RefreshSessionStatusText();
         return true;
+    }
+
+    private GameObject InstantiateMarker(Vector3 position, Quaternion rotation)
+    {
+        var marker = Instantiate(markerPrefab, position, rotation);
+        if (anchorPlacedMarkers)
+            marker.transform.localScale *= 0.12f;
+
+        return marker;
     }
 
     private void SelectMarker(GameObject marker)
@@ -272,7 +283,7 @@ public class PinpointSimulatorController : MonoBehaviour
 
     private void SetInteractionMode(PinpointInteractionMode mode)
     {
-        if (interactionMode == mode)
+        if (interactionMode == mode || (mode == PinpointInteractionMode.PlaceMarker && HasUnsavedEdits))
             return;
 
         interactionMode = mode;
@@ -315,14 +326,21 @@ public class PinpointSimulatorController : MonoBehaviour
         if (_selected == null)
             return;
 
+        _editedMarkers.Remove(_selected);
         _markers.Remove(_selected);
         Destroy(_selected);
         _selected = null;
 
         if (detailsPanel != null)
             detailsPanel.Bind(null);
-        MarkDirty();
+        RefreshSaveButtonLabel();
         RefreshSessionStatusText();
+    }
+
+    public void CloseMarkerDetails()
+    {
+        if (!HasUnsavedEdits)
+            DeselectCurrent();
     }
 
     private void DeselectCurrent()
@@ -473,7 +491,7 @@ public class PinpointSimulatorController : MonoBehaviour
             exportedAtUtc = PinpointTimestamp.NowUtcIso(),
             sessionName = "Pinpoint Session",
             sessionLastSavedAtUtc = _lastSavedAtUtc,
-            sessionHasUnsavedChanges = _isDirty
+            sessionHasUnsavedChanges = HasUnsavedEdits
         };
 
         foreach (var marker in _markers)
@@ -541,9 +559,8 @@ public class PinpointSimulatorController : MonoBehaviour
         foreach (var markerDto in session.markers)
         {
             Pose markerPose = ResolveMarkerPose(markerDto);
-            var go = Instantiate(markerPrefab, markerPose.position, markerPose.rotation);
+            var go = InstantiateMarker(markerPose.position, markerPose.rotation);
             go.tag = "PinpointMarker";
-            //go.transform.localScale = new Vector3(0.25f, 0.25f, 0.25f);
 
             var data = go.GetComponent<PinpointMarkerModel>();
             if (data == null) data = go.AddComponent<PinpointMarkerModel>();
@@ -749,6 +766,9 @@ public class PinpointSimulatorController : MonoBehaviour
     public void LoadSession()
     {
         var session = PinpointSessionStorage.Load();
+        if (session == null)
+            return;
+
         LoadSessionFromDto(session);
         SetInteractionMode(PinpointInteractionMode.Select);
         MarkClean();
@@ -874,27 +894,27 @@ public class PinpointSimulatorController : MonoBehaviour
 
     private void MarkDirty()
     {
-        if (_isDirty)
-            return;
-
-        _isDirty = true;
-        RefreshSaveButtonLabel();
+        if (_selected != null && _editedMarkers.Add(_selected))
+            RefreshSaveButtonLabel();
     }
 
     private void MarkClean()
     {
-        if (!_isDirty)
-            return;
-
-        _isDirty = false;
+        _editedMarkers.Clear();
         RefreshSaveButtonLabel();
     }
 
     private void RefreshSaveButtonLabel()
     {
+        if (placeModeButton != null)
+            placeModeButton.interactable = !HasUnsavedEdits;
+
+        if (detailsPanel != null)
+            detailsPanel.SetCloseInteractable(!HasUnsavedEdits);
+
         if (saveButtonLabel != null)
         {
-            saveButtonLabel.text = _isDirty ? SaveDirtyLabel : SaveCleanLabel;
+            saveButtonLabel.text = HasUnsavedEdits ? SaveDirtyLabel : SaveCleanLabel;
         }
     }
 

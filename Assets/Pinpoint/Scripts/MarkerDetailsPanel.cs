@@ -13,8 +13,11 @@ public class MarkerDetailsPanel : MonoBehaviour
     [SerializeField] private TMP_InputField rawNoteInput;
     [SerializeField] private GameObject contentRoot;
 
+    [SerializeField] private Button closeButton;
+
     private PinpointMarkerModel _model;
     public System.Action OnMarkerEdited;
+    public System.Action OnCloseRequested;
     private void Awake()
     {
         titleInput.onValueChanged.AddListener(OnTitleChanged);
@@ -81,6 +84,30 @@ public class MarkerDetailsPanel : MonoBehaviour
             RefreshTraceText();
             OnMarkerEdited?.Invoke();
         }
+    }
+
+    public bool TryHandleClosePress(Ray pointerRay)
+    {
+        if (closeButton == null || !closeButton.isActiveAndEnabled)
+            return false;
+
+        var buttonRect = (RectTransform)closeButton.transform;
+        var buttonPlane = new Plane(buttonRect.forward, buttonRect.position);
+        if (!buttonPlane.Raycast(pointerRay, out float distance))
+            return false;
+
+        Vector3 localHit = buttonRect.InverseTransformPoint(pointerRay.GetPoint(distance));
+        if (!buttonRect.rect.Contains(new Vector2(localHit.x, localHit.y)))
+            return false;
+
+        OnCloseRequested?.Invoke();
+        return true;
+    }
+
+    public void SetCloseInteractable(bool canClose)
+    {
+        if (closeButton != null)
+            closeButton.interactable = canClose;
     }
 
     private void RefreshTraceText()
