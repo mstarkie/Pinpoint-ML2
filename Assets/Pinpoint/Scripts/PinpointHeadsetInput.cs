@@ -4,11 +4,14 @@ using MagicLeap.Examples;
 using MagicLeap.OpenXR.Features.Meshing;
 using Unity.XR.CoreUtils;
 using UnityEngine;
+using UnityEngine.UI;
+using TMPro;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.XR;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.OpenXR;
 /**
     Reads the Magic Leap controller’s pointing pose and converts it to Unity world coordinates. It routes the 
@@ -26,6 +29,8 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
     private XROrigin xrOrigin;
     private XRRayInteractor uiRayInteractor;
     private MarkerDetailsPanel markerDetailsPanel;
+    private XRGrabInteractable menuGrab;
+    private BoxCollider menuGrabCollider;
     private GameObject meshHost;
     private ARMeshManager meshManager;
     private ARAnchorManager anchorManager;
@@ -56,6 +61,7 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
         uiRayInteractor = xrOrigin.GetComponentInChildren<XRRayInteractor>();
         if (markerCanvas != null)
             markerDetailsPanel = markerCanvas.GetComponentInChildren<MarkerDetailsPanel>(true);
+        CreateMenuGrabHandle();
         controller = MagicLeapController.Instance;
         controller.TriggerPressed += OnTrigger;
         controller.BumperPressed += OnBumper;
@@ -74,13 +80,81 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
             permission => Debug.LogWarning($"Pinpoint cannot scan surfaces without {permission}.", this));
     }
 
+    private void CreateMenuGrabHandle()
+    {
+        if (markerCanvas == null)
+            return;
+
+        var handle = new GameObject("MenuGrabHandle", typeof(RectTransform), typeof(Image), typeof(BoxCollider));
+        var handleRect = (RectTransform)handle.transform;
+        handleRect.SetParent(markerCanvas, false);
+        handleRect.anchorMin = new Vector2(0.5f, 1f);
+        handleRect.anchorMax = new Vector2(0.5f, 1f);
+        handleRect.pivot = new Vector2(0.5f, 0f);
+        handleRect.anchoredPosition = new Vector2(0f, 12f);
+        handleRect.sizeDelta = new Vector2(400f, 48f);
+        var background = handle.GetComponent<Image>();
+        background.color = new Color(0.15f, 0.3f, 0.4f, 0.95f);
+        background.raycastTarget = false;
+
+        var labelObject = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+        var labelRect = (RectTransform)labelObject.transform;
+        labelRect.SetParent(handleRect, false);
+        labelRect.anchorMin = Vector2.zero;
+        labelRect.anchorMax = Vector2.one;
+        labelRect.sizeDelta = Vector2.zero;
+        var label = labelObject.GetComponent<TextMeshProUGUI>();
+        var existingText = markerCanvas.GetComponentInChildren<TMP_Text>(true);
+        if (existingText != null)
+            label.font = existingText.font;
+        label.text = "Hold trigger to move menu";
+        label.fontSize = 22f;
+        label.alignment = TextAlignmentOptions.Center;
+        label.raycastTarget = false;
+
+        menuGrabCollider = handle.GetComponent<BoxCollider>();
+        menuGrabCollider.size = new Vector3(400f, 48f, 20f);
+        menuGrabCollider.center = new Vector3(0f, 24f, 0f);
+        var body = markerCanvas.gameObject.AddComponent<Rigidbody>();
+        body.useGravity = false;
+        body.isKinematic = true;
+        menuGrab = markerCanvas.gameObject.AddComponent<XRGrabInteractable>();
+        menuGrab.enabled = false;
+        menuGrab.colliders.Clear();
+        menuGrab.colliders.Add(menuGrabCollider);
+        menuGrab.useDynamicAttach = true;
+        menuGrab.trackRotation = false;
+        menuGrab.throwOnDetach = false;
+        menuGrab.attachEaseInTime = 0f;
+        menuGrab.movementType = XRGrabInteractable.MovementType.Instantaneous;
+        menuGrab.enabled = true;
+    }
+
+    private bool IsMenuGrabTargeted()
+    {
+        if (menuGrab == null || !menuGrab.isActiveAndEnabled)
+            return false;
+
+        return menuGrab.isSelected ||
+            menuGrabCollider.Raycast(GetPointerRay(), out _, 30f);
+    }
+
     private void LateUpdate()
     {
-        if (!positionMenuOnNextFrame || markerCanvas == null ||
-            !markerCanvas.gameObject.activeInHierarchy || headsetCamera == null)
+        if (markerCanvas == null || !markerCanvas.gameObject.activeInHierarchy || headsetCamera == null)
             return;
 
         Transform view = headsetCamera.transform;
+        if (menuGrab != null && menuGrab.isSelected)
+        {
+            Vector3 facingDirection = Vector3.ProjectOnPlane(markerCanvas.position - view.position, Vector3.up);
+            if (facingDirection.sqrMagnitude > 0.0001f)
+                markerCanvas.rotation = Quaternion.LookRotation(facingDirection, Vector3.up);
+        }
+
+        if (!positionMenuOnNextFrame)
+            return;
+
         Vector3 levelForward = Vector3.ProjectOnPlane(view.forward, Vector3.up);
         if (levelForward.sqrMagnitude < 0.0001f)
             levelForward = Vector3.Cross(view.right, Vector3.up);
@@ -132,6 +206,7 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
 
     public bool IsSceneActionBlockedByUi() =>
         controller == null || !controller.IsTracked ||
+        IsMenuGrabTargeted() ||
         (uiRayInteractor != null && uiRayInteractor.TryGetCurrentUIRaycastResult(out _)) ||
         (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject(-1));
 
@@ -139,7 +214,7 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
     {
         bool pressed = triggerPressed;
         triggerPressed = false;
-        if (!pressed || controller == null || !controller.IsTracked)
+        if (!pressed || controller == null || !controller.IsTracked || IsMenuGrabTargeted())
             return false;
 
         return markerDetailsPanel == null || !markerDetailsPanel.TryHandleClosePress(GetPointerRay());
