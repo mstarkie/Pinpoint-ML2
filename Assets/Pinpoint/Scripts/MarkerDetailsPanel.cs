@@ -59,6 +59,14 @@ public class MarkerDetailsPanel : MonoBehaviour
         }
     }
 
+    public void SetSeverityFromVoice(MarkerSeverity severity)
+    {
+        if (!isActiveAndEnabled || _model == null || _model.Severity == severity)
+            return;
+
+        severityDropdown.value = (int)severity;
+    }
+
     private void OnSeverityChanged(int index)
     {
         if (_model != null) {

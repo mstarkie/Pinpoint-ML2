@@ -13,6 +13,7 @@ using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.OpenXR;
+using UnityEngine.XR.MagicLeap;
 /**
     Reads the Magic Leap controller’s pointing pose and converts it to Unity world coordinates. It routes the 
     trigger to the existing scene action and the bumper to Place/Select and the menu button to menu visibility. It also 
@@ -35,6 +36,8 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
     private ARMeshManager meshManager;
     private ARAnchorManager anchorManager;
     private bool addedAnchorManager;
+    private MLVoiceIntentsConfiguration severityVoiceConfiguration;
+    private bool severityVoiceStarted;
     private bool triggerPressed;
     private bool bumperPressed;
     private bool positionMenuOnNextFrame = true;
@@ -62,6 +65,8 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
         if (markerCanvas != null)
             markerDetailsPanel = markerCanvas.GetComponentInChildren<MarkerDetailsPanel>(true);
         CreateMenuGrabHandle();
+        Permissions.RequestPermission(Permissions.VoiceInput, StartSeverityVoice,
+            permission => Debug.LogWarning($"Pinpoint severity voice permission denied: {permission}.", this));
         controller = MagicLeapController.Instance;
         controller.TriggerPressed += OnTrigger;
         controller.BumperPressed += OnBumper;
@@ -78,6 +83,52 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
         Permissions.RequestPermission(Permissions.SpatialMapping,
             _ => StartMeshing(meshing),
             permission => Debug.LogWarning($"Pinpoint cannot scan surfaces without {permission}.", this));
+    }
+
+    private void StartSeverityVoice(string permission)
+    {
+        if (this == null || !isActiveAndEnabled || severityVoiceStarted)
+            return;
+
+        if (!MLVoice.VoiceEnabled)
+        {
+            Debug.LogWarning("Enable Voice in Settings > Magic Leap Inputs > Voice to use severity commands.", this);
+            return;
+        }
+
+        severityVoiceConfiguration = ScriptableObject.CreateInstance<MLVoiceIntentsConfiguration>();
+        severityVoiceConfiguration.AutoAllowAllSystemIntents = true;
+        foreach (MarkerSeverity severity in System.Enum.GetValues(typeof(MarkerSeverity)))
+        {
+            severityVoiceConfiguration.VoiceCommandsToAdd.Add(
+                new MLVoiceIntentsConfiguration.CustomVoiceIntents
+                {
+                    Id = 1000u + (uint)severity,
+                    Value = "severity " + severity.ToString().ToLowerInvariant()
+                });
+        }
+
+        MLResult result = MLVoice.SetupVoiceIntents(severityVoiceConfiguration);
+        if (!result.IsOk)
+        {
+            Debug.LogWarning($"Pinpoint severity voice setup failed: {result}.", this);
+            Destroy(severityVoiceConfiguration);
+            severityVoiceConfiguration = null;
+            return;
+        }
+
+        severityVoiceStarted = true;
+        MLVoice.OnVoiceEvent += OnSeverityVoice;
+        Debug.Log("Pinpoint voice ready. Say severity low, severity medium, severity high, or severity critical.", this);
+    }
+
+    private void OnSeverityVoice(in bool wasSuccessful, in MLVoice.IntentEvent voiceEvent)
+    {
+        if (!wasSuccessful || !isActiveAndEnabled || markerDetailsPanel == null ||
+            voiceEvent.EventID < 1000u || voiceEvent.EventID > 1003u)
+            return;
+
+        markerDetailsPanel.SetSeverityFromVoice((MarkerSeverity)(voiceEvent.EventID - 1000u));
     }
 
     private void CreateMenuGrabHandle()
@@ -261,6 +312,14 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
 
     private void OnDestroy()
     {
+        if (severityVoiceStarted)
+        {
+            MLVoice.OnVoiceEvent -= OnSeverityVoice;
+            MLVoice.Stop();
+        }
+        if (severityVoiceConfiguration != null)
+            Destroy(severityVoiceConfiguration);
+
         if (controller != null)
         {
             controller.TriggerPressed -= OnTrigger;
