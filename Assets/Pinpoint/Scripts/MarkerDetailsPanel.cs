@@ -76,6 +76,14 @@ public class MarkerDetailsPanel : MonoBehaviour
         }
     }
 
+    public void SetStatusFromVoice(MarkerStatus status)
+    {
+        if (!isActiveAndEnabled || _model == null || _model.Status == status)
+            return;
+
+        statusDropdown.value = (int)status;
+    }
+
     private void OnStatusChanged(int index)
     {
         if (_model != null) {

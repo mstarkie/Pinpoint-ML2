@@ -36,8 +36,8 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
     private ARMeshManager meshManager;
     private ARAnchorManager anchorManager;
     private bool addedAnchorManager;
-    private MLVoiceIntentsConfiguration severityVoiceConfiguration;
-    private bool severityVoiceStarted;
+    private MLVoiceIntentsConfiguration markerVoiceConfiguration;
+    private bool markerVoiceStarted;
     private bool triggerPressed;
     private bool bumperPressed;
     private bool positionMenuOnNextFrame = true;
@@ -65,8 +65,8 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
         if (markerCanvas != null)
             markerDetailsPanel = markerCanvas.GetComponentInChildren<MarkerDetailsPanel>(true);
         CreateMenuGrabHandle();
-        Permissions.RequestPermission(Permissions.VoiceInput, StartSeverityVoice,
-            permission => Debug.LogWarning($"Pinpoint severity voice permission denied: {permission}.", this));
+        Permissions.RequestPermission(Permissions.VoiceInput, StartMarkerVoice,
+            permission => Debug.LogWarning($"Pinpoint voice permission denied: {permission}.", this));
         controller = MagicLeapController.Instance;
         controller.TriggerPressed += OnTrigger;
         controller.BumperPressed += OnBumper;
@@ -85,22 +85,22 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
             permission => Debug.LogWarning($"Pinpoint cannot scan surfaces without {permission}.", this));
     }
 
-    private void StartSeverityVoice(string permission)
+    private void StartMarkerVoice(string permission)
     {
-        if (this == null || !isActiveAndEnabled || severityVoiceStarted)
+        if (this == null || !isActiveAndEnabled || markerVoiceStarted)
             return;
 
         if (!MLVoice.VoiceEnabled)
         {
-            Debug.LogWarning("Enable Voice in Settings > Magic Leap Inputs > Voice to use severity commands.", this);
+            Debug.LogWarning("Enable Voice in Settings > Magic Leap Inputs > Voice to use severity and status commands.", this);
             return;
         }
 
-        severityVoiceConfiguration = ScriptableObject.CreateInstance<MLVoiceIntentsConfiguration>();
-        severityVoiceConfiguration.AutoAllowAllSystemIntents = true;
+        markerVoiceConfiguration = ScriptableObject.CreateInstance<MLVoiceIntentsConfiguration>();
+        markerVoiceConfiguration.AutoAllowAllSystemIntents = true;
         foreach (MarkerSeverity severity in System.Enum.GetValues(typeof(MarkerSeverity)))
         {
-            severityVoiceConfiguration.VoiceCommandsToAdd.Add(
+            markerVoiceConfiguration.VoiceCommandsToAdd.Add(
                 new MLVoiceIntentsConfiguration.CustomVoiceIntents
                 {
                     Id = 1000u + (uint)severity,
@@ -108,27 +108,40 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
                 });
         }
 
-        MLResult result = MLVoice.SetupVoiceIntents(severityVoiceConfiguration);
+        foreach (MarkerStatus status in System.Enum.GetValues(typeof(MarkerStatus)))
+        {
+            string phrase = status == MarkerStatus.InProgress ? "in progress" : status.ToString().ToLowerInvariant();
+            markerVoiceConfiguration.VoiceCommandsToAdd.Add(
+                new MLVoiceIntentsConfiguration.CustomVoiceIntents
+                {
+                    Id = 2000u + (uint)status,
+                    Value = "status " + phrase
+                });
+        }
+
+        MLResult result = MLVoice.SetupVoiceIntents(markerVoiceConfiguration);
         if (!result.IsOk)
         {
-            Debug.LogWarning($"Pinpoint severity voice setup failed: {result}.", this);
-            Destroy(severityVoiceConfiguration);
-            severityVoiceConfiguration = null;
+            Debug.LogWarning($"Pinpoint voice setup failed: {result}.", this);
+            Destroy(markerVoiceConfiguration);
+            markerVoiceConfiguration = null;
             return;
         }
 
-        severityVoiceStarted = true;
-        MLVoice.OnVoiceEvent += OnSeverityVoice;
-        Debug.Log("Pinpoint voice ready. Say severity low, severity medium, severity high, or severity critical.", this);
+        markerVoiceStarted = true;
+        MLVoice.OnVoiceEvent += OnMarkerVoice;
+        Debug.Log("Pinpoint voice ready. Say severity low, severity medium, severity high, severity critical, status open, status in progress, status blocked, or status closed.", this);
     }
 
-    private void OnSeverityVoice(in bool wasSuccessful, in MLVoice.IntentEvent voiceEvent)
+    private void OnMarkerVoice(in bool wasSuccessful, in MLVoice.IntentEvent voiceEvent)
     {
-        if (!wasSuccessful || !isActiveAndEnabled || markerDetailsPanel == null ||
-            voiceEvent.EventID < 1000u || voiceEvent.EventID > 1003u)
+        if (!wasSuccessful || !isActiveAndEnabled || markerDetailsPanel == null)
             return;
 
-        markerDetailsPanel.SetSeverityFromVoice((MarkerSeverity)(voiceEvent.EventID - 1000u));
+        if (voiceEvent.EventID >= 1000u && voiceEvent.EventID <= 1003u)
+            markerDetailsPanel.SetSeverityFromVoice((MarkerSeverity)(voiceEvent.EventID - 1000u));
+        else if (voiceEvent.EventID >= 2000u && voiceEvent.EventID <= 2003u)
+            markerDetailsPanel.SetStatusFromVoice((MarkerStatus)(voiceEvent.EventID - 2000u));
     }
 
     private void CreateMenuGrabHandle()
@@ -312,13 +325,13 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
 
     private void OnDestroy()
     {
-        if (severityVoiceStarted)
+        if (markerVoiceStarted)
         {
-            MLVoice.OnVoiceEvent -= OnSeverityVoice;
+            MLVoice.OnVoiceEvent -= OnMarkerVoice;
             MLVoice.Stop();
         }
-        if (severityVoiceConfiguration != null)
-            Destroy(severityVoiceConfiguration);
+        if (markerVoiceConfiguration != null)
+            Destroy(markerVoiceConfiguration);
 
         if (controller != null)
         {
