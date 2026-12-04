@@ -26,6 +26,10 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
     [SerializeField] private RectTransform markerCanvas;
     [SerializeField] private Vector3 markerCanvasOffset = new(0f, 0.07f, 0.9f);
 
+    [SerializeField] private string transcriptionUrl = "http://192.168.86.50:8080/api/v1/transcriptions";
+
+    private PinpointNoteDictation noteDictation;
+    private bool dictationVoicePaused;
     private MagicLeapController controller;
     private XROrigin xrOrigin;
     private XRRayInteractor uiRayInteractor;
@@ -64,6 +68,11 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
         uiRayInteractor = xrOrigin.GetComponentInChildren<XRRayInteractor>();
         if (markerCanvas != null)
             markerDetailsPanel = markerCanvas.GetComponentInChildren<MarkerDetailsPanel>(true);
+        if (markerDetailsPanel != null)
+        {
+            noteDictation = markerDetailsPanel.gameObject.AddComponent<PinpointNoteDictation>();
+            noteDictation.Initialize(markerDetailsPanel, transcriptionUrl, SetDictationRecording);
+        }
         CreateMenuGrabHandle();
         Permissions.RequestPermission(Permissions.VoiceInput, StartMarkerVoice,
             permission => Debug.LogWarning($"Pinpoint voice permission denied: {permission}.", this));
@@ -83,6 +92,24 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
         Permissions.RequestPermission(Permissions.SpatialMapping,
             _ => StartMeshing(meshing),
             permission => Debug.LogWarning($"Pinpoint cannot scan surfaces without {permission}.", this));
+    }
+
+    private void SetDictationRecording(bool recording)
+    {
+        if (this == null || !markerVoiceStarted)
+            return;
+
+        if (recording && !dictationVoicePaused)
+        {
+            dictationVoicePaused = MLVoice.Stop().IsOk;
+        }
+        else if (!recording && dictationVoicePaused)
+        {
+            var result = MLVoice.SetupVoiceIntents(markerVoiceConfiguration);
+            dictationVoicePaused = false;
+            if (!result.IsOk)
+                Debug.LogWarning($"Unable to resume marker voice commands: {result}.", this);
+        }
     }
 
     private void StartMarkerVoice(string permission)
@@ -281,7 +308,10 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
         if (!pressed || controller == null || !controller.IsTracked || IsMenuGrabTargeted())
             return false;
 
-        return markerDetailsPanel == null || !markerDetailsPanel.TryHandleClosePress(GetPointerRay());
+        Ray ray = GetPointerRay();
+        if (noteDictation != null && noteDictation.TryHandleRecordPress(ray))
+            return false;
+        return markerDetailsPanel == null || !markerDetailsPanel.TryHandleClosePress(ray);
     }
 
     public bool WasTogglePlacementModeRequested()

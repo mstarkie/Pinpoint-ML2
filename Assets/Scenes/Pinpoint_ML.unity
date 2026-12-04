@@ -491,6 +491,7 @@ MonoBehaviour:
     type: 3}
   markerCanvas: {fileID: 1143600056}
   markerCanvasOffset: {x: 0, y: 0.07, z: 0.9}
+  transcriptionUrl: http://192.168.86.50:8080/api/v1/transcriptions
 --- !u!4 &732766304
 Transform:
   m_ObjectHideFlags: 0

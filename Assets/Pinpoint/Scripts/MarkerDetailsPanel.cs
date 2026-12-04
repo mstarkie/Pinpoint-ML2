@@ -18,6 +18,9 @@ public class MarkerDetailsPanel : MonoBehaviour
     private PinpointMarkerModel _model;
     public System.Action OnMarkerEdited;
     public System.Action OnCloseRequested;
+    public System.Action OnSelectionChanging;
+    public TMP_InputField NoteInput => rawNoteInput;
+    public PinpointMarkerModel SelectedMarker => _model;
     private void Awake()
     {
         titleInput.onValueChanged.AddListener(OnTitleChanged);
@@ -30,6 +33,8 @@ public class MarkerDetailsPanel : MonoBehaviour
 
      public void Bind(PinpointMarkerModel data)
     {
+        if (_model != data)
+            OnSelectionChanging?.Invoke();
         _model = data;
         bool hasSelection = _model != null;
 
@@ -91,6 +96,15 @@ public class MarkerDetailsPanel : MonoBehaviour
             RefreshTraceText();
             OnMarkerEdited?.Invoke();
         }
+    }
+
+    public void AppendTranscribedNote(string text)
+    {
+        if (_model == null || string.IsNullOrWhiteSpace(text))
+            return;
+
+        string existing = rawNoteInput.text;
+        rawNoteInput.text = string.IsNullOrWhiteSpace(existing) ? text : existing.TrimEnd() + "\n" + text;
     }
 
     private void OnRawNoteChanged(string value)
