@@ -29,6 +29,8 @@ public sealed class PinpointNoteDictation : MonoBehaviour
     private Sprite circle;
     private Texture2D circleTexture;
 
+    public bool IsBusy => waitingForPermission || capture != null || transcribing;
+
     [Serializable]
     private class TranscriptionResponse
     {

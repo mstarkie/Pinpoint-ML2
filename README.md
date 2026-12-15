@@ -47,6 +47,36 @@ The project uses the Magic Leap Unity Examples 2.6.0 installation as its base. T
 
 Placement requires a hit on the spatial mesh. The mesh is invisible and its colliders remain active. Physical anchors hold markers in place during the current headset session. A black or reflective surface may have gaps in the mesh, so the ray can pass through without showing a placement preview.
 
+## Observation review on Magic Leap 2
+
+The marker form includes a **Review with AI** button below Notes. Fill out the title, severity, status, and notes, then aim at the button and pull the trigger. Finish any active recording or transcription before requesting a review.
+
+The button submits the selected marker to `pinpoint-llm` using `POST /api/v1/observation-reviews`. While waiting, it shows an elapsed timer and blocks duplicate submissions. Requests can take a few minutes on the current home workstation. Existing form fields remain editable while waiting.
+
+Successful feedback is appended beneath the current Notes under an **AI feedback** heading with the service timestamp. The existing notes and edits made while waiting are preserved. Appending feedback marks the observation as unsaved; use **Save Observation** to keep it. The review does not change the marker's severity or status. Failed requests leave notes unchanged and display a short error next to the button. Hiding the form/menu, changing markers, deleting the selected marker, or pausing the application cancels the pending request; canceled feedback is not applied to another marker.
+
+To configure the service, open `Pinpoint_ML`, select **MagicLeapPlatform**, and set **Observation Review Url** on `PinpointHeadsetInput`. The saved default is `http://192.168.86.50:8081/api/v1/observation-reviews`. Use the PC's current LAN address, not `localhost`, because the client runs on the headset. **Observation Review Timeout Seconds** defaults to 360, longer than the service's 300-second provider timeout. Rebuild and deploy after changing these Inspector settings. VTT continues to use the separate **Transcription Url** on port 8080.
+
+Start Ollama and the `pinpoint-llm` Spring Boot application on the PC. The headset must be able to reach TCP port 8081 on that PC; a working Postman request on `localhost` does not test headset network access. This client sends observation fields to the provider-independent Spring API; it contains no model name or direct Ollama calls.
+
+`PinpointObservationReview` creates the button/status row at runtime on the Magic Leap form. The form expands downward to fit the row while retaining its upper edge. The component normalizes Pinpoint's stored 32-character marker ID to the UUID format expected by the API and verifies the returned marker ID before appending feedback. The existing simulator AI-analysis controls are separate from this feature.
+
+### Headset check
+
+1. Start the LLM service, build/deploy `Pinpoint_ML`, place/select a marker, and enter a title and notes.
+2. Press **Review with AI**. Check that a timer appears and another trigger press cannot create a duplicate request.
+3. Wait for feedback and confirm the original notes remain, the feedback appears below them, and **Save Observation** shows its unsaved indicator. Save and reload to check persistence.
+4. Submit another review, then hide the menu or select/delete the marker. Confirm reopening the form does not apply the canceled reply.
+5. With the service stopped, request a review. Confirm an error appears and the existing notes remain intact.
+
+### Scrolling Notes with the controller
+
+Aim the controller ray inside the Notes text area and slide a finger vertically on the touchpad. Swipe **up** to read farther down the notes and **down** to return toward the beginning. No trigger press or touchpad click is needed. Lift and reposition your finger to continue scrolling. The Notes field keeps its existing height and uses its existing scrollbar and text clipping.
+
+Scrolling does not select text, open the keyboard, edit the notes, or mark the observation as unsaved. It stops when the ray leaves Notes, the menu closes, or controller tracking is lost. Each new touch or selected marker establishes a fresh swipe origin to prevent jumps. Scroll position stays within the text bounds, and short notes do not scroll.
+
+Select **MagicLeapPlatform** in `Pinpoint_ML` and adjust **Notes Scroll Lines Per Swipe** on `PinpointHeadsetInput` to change the speed. The default is approximately 12 lines for a full bottom-to-top swipe; the exact distance depends on the text layout. This uses the existing `Controller/Trackpad` and `Controller/TrackpadTouch` actions; no input bindings need to be added.
+
 ## Saved observations
 
 Pinpoint writes both files to Unity's `Application.persistentDataPath`. On Windows, the simulator uses `%USERPROFILE%\AppData\LocalLow\Magic Leap\Magic Leap Unity Examples`.

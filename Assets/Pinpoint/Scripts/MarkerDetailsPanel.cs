@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
+using UnityEngine.EventSystems;
 
 public class MarkerDetailsPanel : MonoBehaviour
 {
@@ -16,6 +17,7 @@ public class MarkerDetailsPanel : MonoBehaviour
     [SerializeField] private Button closeButton;
 
     private PinpointMarkerModel _model;
+    private PointerEventData _notesScrollEvent;
     public System.Action OnMarkerEdited;
     public System.Action OnCloseRequested;
     public System.Action OnSelectionChanging;
@@ -105,6 +107,36 @@ public class MarkerDetailsPanel : MonoBehaviour
 
         string existing = rawNoteInput.text;
         rawNoteInput.text = string.IsNullOrWhiteSpace(existing) ? text : existing.TrimEnd() + "\n" + text;
+    }
+
+    public bool IsNotesTargeted(Ray pointerRay)
+    {
+        if (!isActiveAndEnabled || _model == null || rawNoteInput == null || !rawNoteInput.isActiveAndEnabled)
+            return false;
+
+        var rect = (RectTransform)rawNoteInput.transform;
+        if (!new Plane(rect.forward, rect.position).Raycast(pointerRay, out float distance))
+            return false;
+
+        Vector3 point = rect.InverseTransformPoint(pointerRay.GetPoint(distance));
+        return rect.rect.Contains(new Vector2(point.x, point.y));
+    }
+
+    /// <summary>Positive values scroll down through the notes without editing text or moving the caret.</summary>
+    public void ScrollNotes(float lines)
+    {
+        if (!isActiveAndEnabled || _model == null || rawNoteInput == null ||
+            !rawNoteInput.isActiveAndEnabled || Mathf.Approximately(lines, 0f))
+            return;
+
+        // Use TMP's scroll path so its text position, scrollbar, and bounds stay in sync.
+        // It does not select the input, open the keyboard, or raise onValueChanged.
+        rawNoteInput.textComponent.ForceMeshUpdate();
+        if (rawNoteInput.textComponent.textInfo.lineCount == 0)
+            return;
+        _notesScrollEvent ??= new PointerEventData(EventSystem.current);
+        _notesScrollEvent.scrollDelta = new Vector2(0f, -lines);
+        rawNoteInput.OnScroll(_notesScrollEvent);
     }
 
     private void OnRawNoteChanged(string value)

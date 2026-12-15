@@ -12,6 +12,7 @@ using UnityEngine.XR;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Inputs;
 using UnityEngine.XR.OpenXR;
 using UnityEngine.XR.MagicLeap;
 /**
@@ -28,7 +29,13 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
 
     [SerializeField] private string transcriptionUrl = "http://192.168.86.50:8080/api/v1/transcriptions";
 
+    [SerializeField] private string observationReviewUrl = "http://192.168.86.50:8081/api/v1/observation-reviews";
+    [SerializeField] private int observationReviewTimeoutSeconds = 360;
+    [Tooltip("Approximate scrolling distance for a full vertical touchpad swipe while aiming at Notes.")]
+    [SerializeField, Min(0.1f)] private float notesScrollLinesPerSwipe = 12f;
+
     private PinpointNoteDictation noteDictation;
+    private PinpointObservationReview observationReview;
     private bool dictationVoicePaused;
     private MagicLeapController controller;
     private XROrigin xrOrigin;
@@ -45,6 +52,11 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
     private bool triggerPressed;
     private bool bumperPressed;
     private bool positionMenuOnNextFrame = true;
+    private InputAction notesTouchPositionAction;
+    private InputAction notesTouchAction;
+    private bool hasPreviousNotesTouch;
+    private Vector2 previousNotesTouch;
+    private PinpointMarkerModel notesScrollingMarker;
 
     private IEnumerator Start()
     {
@@ -72,11 +84,14 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
         {
             noteDictation = markerDetailsPanel.gameObject.AddComponent<PinpointNoteDictation>();
             noteDictation.Initialize(markerDetailsPanel, transcriptionUrl, SetDictationRecording);
+            observationReview = markerDetailsPanel.gameObject.AddComponent<PinpointObservationReview>();
+            observationReview.Initialize(markerDetailsPanel, observationReviewUrl, observationReviewTimeoutSeconds, noteDictation);
         }
         CreateMenuGrabHandle();
         Permissions.RequestPermission(Permissions.VoiceInput, StartMarkerVoice,
             permission => Debug.LogWarning($"Pinpoint voice permission denied: {permission}.", this));
         controller = MagicLeapController.Instance;
+        InitializeNotesScrolling();
         controller.TriggerPressed += OnTrigger;
         controller.BumperPressed += OnBumper;
         controller.MenuPressed += OnMenu;
@@ -232,6 +247,8 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
 
     private void LateUpdate()
     {
+        UpdateNotesScrolling();
+
         if (markerCanvas == null || !markerCanvas.gameObject.activeInHierarchy || headsetCamera == null)
             return;
 
@@ -253,6 +270,62 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
         Quaternion levelRotation = Quaternion.LookRotation(levelForward, Vector3.up);
         markerCanvas.SetPositionAndRotation(view.TransformPoint(markerCanvasOffset), levelRotation);
         positionMenuOnNextFrame = false;
+    }
+
+    private void InitializeNotesScrolling()
+    {
+        var inputManager = xrOrigin.GetComponent<InputActionManager>();
+        if (inputManager != null)
+        {
+            foreach (var asset in inputManager.actionAssets)
+            {
+                if (asset == null)
+                    continue;
+                var position = asset.FindAction("Controller/Trackpad", false);
+                var touch = asset.FindAction("Controller/TrackpadTouch", false);
+                if (position == null || touch == null)
+                    continue;
+                notesTouchPositionAction = position;
+                notesTouchAction = touch;
+                return;
+            }
+        }
+        Debug.LogWarning("Pinpoint Notes scrolling needs Controller/Trackpad and Controller/TrackpadTouch actions.", this);
+    }
+
+    private void UpdateNotesScrolling()
+    {
+        if (controller == null || !controller.IsTracked || notesTouchPositionAction == null || notesTouchAction == null ||
+            markerCanvas == null || !markerCanvas.gameObject.activeInHierarchy || markerDetailsPanel == null ||
+            notesTouchAction.ReadValue<float>() < 0.5f || IsMenuGrabTargeted() ||
+            !markerDetailsPanel.IsNotesTargeted(GetPointerRay()))
+        {
+            hasPreviousNotesTouch = false;
+            notesScrollingMarker = null;
+            return;
+        }
+
+        Vector2 touch = notesTouchPositionAction.ReadValue<Vector2>();
+        var selectedMarker = markerDetailsPanel.SelectedMarker;
+        if (!hasPreviousNotesTouch || notesScrollingMarker != selectedMarker)
+        {
+            // First contact only establishes the origin. A new touch/target must not jump the text.
+            previousNotesTouch = touch;
+            hasPreviousNotesTouch = true;
+            notesScrollingMarker = selectedMarker;
+            return;
+        }
+
+        float delta = touch.y - previousNotesTouch.y;
+        previousNotesTouch = touch;
+        // The pad spans -1..1. A full upward swipe reads farther down the document.
+        markerDetailsPanel.ScrollNotes(delta * notesScrollLinesPerSwipe * 0.5f);
+    }
+
+    private void OnDisable()
+    {
+        hasPreviousNotesTouch = false;
+        notesScrollingMarker = null;
     }
 
     private void StartMeshing(MagicLeapMeshingFeature meshing)
@@ -310,6 +383,8 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
 
         Ray ray = GetPointerRay();
         if (noteDictation != null && noteDictation.TryHandleRecordPress(ray))
+            return false;
+        if (observationReview != null && observationReview.TryHandleReviewPress(ray))
             return false;
         return markerDetailsPanel == null || !markerDetailsPanel.TryHandleClosePress(ray);
     }
