@@ -494,6 +494,8 @@ MonoBehaviour:
   transcriptionUrl: http://192.168.86.50:8080/api/v1/transcriptions
   observationReviewUrl: http://192.168.86.50:8081/api/v1/observation-reviews
   observationReviewTimeoutSeconds: 360
+  operationProposalUrl: http://192.168.86.50:8081/api/v1/operation-proposals
+  servicesBaseUrl: http://192.168.86.50:8082
 --- !u!4 &732766304
 Transform:
   m_ObjectHideFlags: 0

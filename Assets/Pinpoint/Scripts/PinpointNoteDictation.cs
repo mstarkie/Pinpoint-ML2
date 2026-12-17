@@ -25,6 +25,7 @@ public sealed class PinpointNoteDictation : MonoBehaviour
     private bool waitingForPermission;
     private bool transcribing;
     private float recordingStarted;
+    private float transcriptionStarted;
     private float lastButtonPress = float.NegativeInfinity;
     private Sprite circle;
     private Texture2D circleTexture;
@@ -35,6 +36,12 @@ public sealed class PinpointNoteDictation : MonoBehaviour
     private class TranscriptionResponse
     {
         public string text;
+    }
+
+    [Serializable]
+    private sealed class TranscriptionProblem
+    {
+        public string detail = "";
     }
 
     public void Initialize(MarkerDetailsPanel markerPanel, string serviceUrl, Action<bool> onCaptureStateChanged)
@@ -165,6 +172,11 @@ public sealed class PinpointNoteDictation : MonoBehaviour
     {
         if (capture != null && Time.unscaledTime - recordingStarted >= MaximumSeconds)
             StopAndSubmit();
+        if (transcribing && notesHeading != null)
+        {
+            int elapsed = Mathf.FloorToInt(Time.unscaledTime - transcriptionStarted);
+            notesHeading.text = $"Notes - transcribing {elapsed / 60}:{elapsed % 60:00}";
+        }
     }
 
     private void StopAndSubmit()
@@ -183,6 +195,7 @@ public sealed class PinpointNoteDictation : MonoBehaviour
             if (!clip.GetData(samples, 0))
                 throw new InvalidOperationException("Unable to read microphone samples.");
             wav = PinpointWaveEncoder.Encode(samples, clip.frequency, clip.channels);
+            Debug.Log($"Pinpoint dictation audio: {clip.length:F2}s, {clip.frequency}Hz, {clip.channels} channel(s), {wav.Length} bytes.", this);
         }
         catch (Exception exception)
         {
@@ -197,6 +210,7 @@ public sealed class PinpointNoteDictation : MonoBehaviour
                 Destroy(clip);
         }
         transcribing = true;
+        transcriptionStarted = Time.unscaledTime;
         SetStatus("Notes - transcribing...");
         StartCoroutine(Transcribe(wav));
     }
@@ -216,10 +230,16 @@ public sealed class PinpointNoteDictation : MonoBehaviour
             transcribing = false;
             if (upload.result != UnityWebRequest.Result.Success)
             {
-                SetStatus("Notes - transcription failed, try again");
-                Debug.LogWarning($"Pinpoint transcription failed: HTTP {upload.responseCode}, {upload.error}", this);
+                string detail = "";
+                try { detail = JsonUtility.FromJson<TranscriptionProblem>(upload.downloadHandler.text)?.detail ?? ""; }
+                catch (ArgumentException) { }
+                SetStatus(TranscriptionFailureStatus(upload));
+                Debug.LogWarning($"Pinpoint transcription failed after {Time.unscaledTime - transcriptionStarted:F1}s: " +
+                    $"HTTP {upload.responseCode}, {upload.error}, requestId={upload.GetResponseHeader("X-Request-ID")}. {detail}", this);
                 yield break;
             }
+            Debug.Log($"Pinpoint transcription completed in {Time.unscaledTime - transcriptionStarted:F1}s, " +
+                $"requestId={upload.GetResponseHeader("X-Request-ID")}.", this);
             TranscriptionResponse response;
             try
             {
@@ -238,6 +258,23 @@ public sealed class PinpointNoteDictation : MonoBehaviour
             if (targetMarker != null && targetMarker == panel.SelectedMarker)
                 panel.AppendTranscribedNote(response.text.Trim());
             SetStatus("Notes");
+        }
+    }
+
+    private static string TranscriptionFailureStatus(UnityWebRequest upload)
+    {
+        switch (upload.responseCode)
+        {
+            case 400: return "Notes - invalid recording. Try again.";
+            case 413: return "Notes - recording too large.";
+            case 429: return "Notes - speech service busy. Try shortly.";
+            case 502: return "Notes - speech engine failed. Check PC.";
+            case 503: return "Notes - speech service unavailable.";
+            case 504: return "Notes - speech timed out. Try again.";
+            case 0:
+                return upload.error != null && upload.error.IndexOf("timeout", StringComparison.OrdinalIgnoreCase) >= 0 ?
+                    "Notes - request timed out. Check PC." : "Notes - connection failed. Check Wi-Fi.";
+            default: return "Notes - transcription failed. Check PC.";
         }
     }
 

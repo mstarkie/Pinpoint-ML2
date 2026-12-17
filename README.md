@@ -69,6 +69,10 @@ Start Ollama and the `pinpoint-llm` Spring Boot application on the PC. The heads
 4. Submit another review, then hide the menu or select/delete the marker. Confirm reopening the form does not apply the canceled reply.
 5. With the service stopped, request a review. Confirm an error appears and the existing notes remain intact.
 
+### Dictation diagnostics
+
+Dictation shows an elapsed transcription timer. Failure messages distinguish a speech-processing timeout, a busy service, an engine failure, an unavailable service, and a connection failure. The headset log includes recording duration/format, HTTP status, service error detail, and `X-Request-ID` for matching the VTT console. The VTT service logs that request's processing stages and final HTTP status; its default processing timeout is 120 seconds and the headset timeout is 150 seconds.
+
 ### Scrolling Notes with the controller
 
 Aim the controller ray inside the Notes text area and slide a finger vertically on the touchpad. Swipe **up** to read farther down the notes and **down** to return toward the beginning. No trigger press or touchpad click is needed. Lift and reposition your finger to continue scrolling. The Notes field keeps its existing height and uses its existing scrollbar and text clipping.
@@ -76,6 +80,30 @@ Aim the controller ray inside the Notes text area and slide a finger vertically 
 Scrolling does not select text, open the keyboard, edit the notes, or mark the observation as unsaved. It stops when the ray leaves Notes, the menu closes, or controller tracking is lost. Each new touch or selected marker establishes a fresh swipe origin to prevent jumps. Scroll position stays within the text bounds, and short notes do not scroll.
 
 Select **MagicLeapPlatform** in `Pinpoint_ML` and adjust **Notes Scroll Lines Per Swipe** on `PinpointHeadsetInput` to change the speed. The default is approximately 12 lines for a full bottom-to-top swipe; the exact distance depends on the text layout. This uses the existing `Controller/Trackpad` and `Controller/TrackpadTouch` actions; no input bindings need to be added.
+
+## Voice-requested enterprise operations
+
+With a marker selected, say **create inspection report**, **upload inspection report**, or **mail inspection report** (also **email inspection report**). The application sends that operation and the selected marker snapshot to `pinpoint-llm`. A separate, scrollable proposal panel shows the operation, its actual arguments, the source marker fields, and expiry. Nothing executes while a proposal is being prepared or displayed.
+
+The selected marker must have a nonblank Title and Notes. Missing or invalid information opens a warning-colored panel headed **Cannot create report**, **Cannot upload report**, or **Cannot email report**. It identifies the field that needs attention (for example, **Notes are empty**) and provides **Back to marker**. Return to the marker form, type or dictate the missing information, then repeat the voice command. No planning request is sent in this state. **Confirm operation** appears only when a valid proposal is ready for review (or a previously approved operation can be retried). While planning, only **Cancel** is shown; a completed result has **Close**.
+
+Review the proposal, then point at **Confirm operation** and pull the trigger, or say **confirm operation** while the proposal is visible. **Cancel** or **cancel operation** discards an unconfirmed proposal. Aim inside the proposal text and use the touchpad to scroll it. Notes remain unchanged. While the panel is open, the trigger and bumper cannot place/select markers or change placement mode behind it.
+
+The headset sends only the proposal ID and explicit confirmation to `pinpoint-services`. That service retrieves the stored proposal from the LLM service and executes those exact arguments. Repeated confirmation/retries use the same proposal ID. If the execution response is lost, use **Retry approved operation** instead of issuing a new voice request. Closing the menu after confirmation cannot undo an operation; an approved execution may finish in the background. Simulated results are labeled **SIMULATED** and show the returned report, upload, or message IDs.
+
+Create and confirm a report first. Upload/email use the report ID returned for that marker. Email uses a link if the marker's report has an upload ID, otherwise an attachment. Editing marker details after report creation requires creating a new report before upload/email. Report/upload associations are retained in memory while the scene runs; restart/reload requires creating a new report. They are not saved in the marker session JSON.
+
+Start Ollama, `pinpoint-llm` (8081), and `pinpoint-services` (8082). Select **MagicLeapPlatform** in `Pinpoint_ML` to configure **Operation Proposal Url** (default `http://192.168.86.50:8081/api/v1/operation-proposals`) and **Services Base Url** (default `http://192.168.86.50:8082`). The planning timeout reuses **Observation Review Timeout Seconds** (360). The PC firewall must allow headset access to 8081 and 8082.
+
+Planning defaults are configured in `pinpoint-llm`: `OPERATION_TEMPLATE_ID=inspection-standard`, `OPERATION_DESTINATION_ID=inspection-reports`, and `OPERATION_EMAIL_RECIPIENTS=reviewer@example.com`. These are stub test defaults and are shown for review. The model cannot substitute another template/destination or invent recipient addresses. The server keeps unconfirmed proposals for 10 minutes by default. Changing selection, hiding the menu, pausing, or editing marker details cancels an unconfirmed proposal. Dictation and AI review must finish before starting an operation proposal.
+
+### Voice operation headset check
+
+1. Select a marker with a title and notes. Say **create inspection report** and wait for its proposal. Confirm the marker snapshot, report title, and template are displayed; check that no `SIMULATED createInspectionReport` log appears before confirmation.
+2. Cancel the proposal and verify no stub ran. Repeat, confirm it, and verify one report ID appears. A repeated **confirm operation** after completion must not create another report.
+3. Say **upload inspection report**, review destination and filename, then confirm. Say **mail inspection report**, review recipients/subject/message and link mode, then confirm. Confirm all results are labeled simulated.
+4. Request another proposal and close the menu before confirmation. Reopen and verify it cannot execute. Edit the marker and verify upload/email require creating a new report.
+5. During an execution-response failure, retry the approved operation and verify it returns the original result rather than executing twice.
 
 ## Saved observations
 

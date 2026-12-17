@@ -21,6 +21,7 @@ public sealed class PinpointObservationReview : MonoBehaviour
     private bool reviewing;
     private float startedAt;
     private float lastPress = float.NegativeInfinity;
+    public bool IsBusy => reviewing;
 
     [Serializable]
     private sealed class ReviewRequest

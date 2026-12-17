@@ -31,11 +31,14 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
 
     [SerializeField] private string observationReviewUrl = "http://192.168.86.50:8081/api/v1/observation-reviews";
     [SerializeField] private int observationReviewTimeoutSeconds = 360;
+    [SerializeField] private string operationProposalUrl = "http://192.168.86.50:8081/api/v1/operation-proposals";
+    [SerializeField] private string servicesBaseUrl = "http://192.168.86.50:8082";
     [Tooltip("Approximate scrolling distance for a full vertical touchpad swipe while aiming at Notes.")]
     [SerializeField, Min(0.1f)] private float notesScrollLinesPerSwipe = 12f;
 
     private PinpointNoteDictation noteDictation;
     private PinpointObservationReview observationReview;
+    private PinpointOperationWorkflow operationWorkflow;
     private bool dictationVoicePaused;
     private MagicLeapController controller;
     private XROrigin xrOrigin;
@@ -57,6 +60,7 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
     private bool hasPreviousNotesTouch;
     private Vector2 previousNotesTouch;
     private PinpointMarkerModel notesScrollingMarker;
+    private bool scrollingOperationProposal;
 
     private IEnumerator Start()
     {
@@ -86,6 +90,9 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
             noteDictation.Initialize(markerDetailsPanel, transcriptionUrl, SetDictationRecording);
             observationReview = markerDetailsPanel.gameObject.AddComponent<PinpointObservationReview>();
             observationReview.Initialize(markerDetailsPanel, observationReviewUrl, observationReviewTimeoutSeconds, noteDictation);
+            operationWorkflow = gameObject.AddComponent<PinpointOperationWorkflow>();
+            operationWorkflow.Initialize(markerDetailsPanel, markerCanvas, operationProposalUrl, servicesBaseUrl,
+                observationReviewTimeoutSeconds, noteDictation, observationReview);
         }
         CreateMenuGrabHandle();
         Permissions.RequestPermission(Permissions.VoiceInput, StartMarkerVoice,
@@ -161,6 +168,12 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
                 });
         }
 
+        string[] operationCommands = { "create inspection report", "upload inspection report", "mail inspection report",
+            "confirm operation", "cancel operation", "email inspection report" };
+        for (int i = 0; i < operationCommands.Length; i++)
+            markerVoiceConfiguration.VoiceCommandsToAdd.Add(new MLVoiceIntentsConfiguration.CustomVoiceIntents
+                { Id = 3000u + (uint)i, Value = operationCommands[i] });
+
         MLResult result = MLVoice.SetupVoiceIntents(markerVoiceConfiguration);
         if (!result.IsOk)
         {
@@ -173,6 +186,7 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
         markerVoiceStarted = true;
         MLVoice.OnVoiceEvent += OnMarkerVoice;
         Debug.Log("Pinpoint voice ready. Say severity low, severity medium, severity high, severity critical, status open, status in progress, status blocked, or status closed.", this);
+        Debug.Log("Pinpoint operations ready: create inspection report, upload inspection report, mail inspection report, confirm operation, cancel operation.", this);
     }
 
     private void OnMarkerVoice(in bool wasSuccessful, in MLVoice.IntentEvent voiceEvent)
@@ -180,6 +194,20 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
         if (!wasSuccessful || !isActiveAndEnabled || markerDetailsPanel == null)
             return;
 
+        if (voiceEvent.EventID >= 3000u && voiceEvent.EventID <= 3005u && operationWorkflow != null)
+        {
+            if (voiceEvent.EventID == 3003u) operationWorkflow.Confirm();
+            else if (voiceEvent.EventID == 3004u) operationWorkflow.Cancel();
+            else
+            {
+                ShowMarkerMenu();
+                operationWorkflow.RequestOperation(voiceEvent.EventID == 3000u ? "createInspectionReport" :
+                    voiceEvent.EventID == 3001u ? "uploadInspectionReport" : "emailInspectionReport");
+            }
+            return;
+        }
+        if (operationWorkflow != null && operationWorkflow.IsOpen)
+            return;
         if (voiceEvent.EventID >= 1000u && voiceEvent.EventID <= 1003u)
             markerDetailsPanel.SetSeverityFromVoice((MarkerSeverity)(voiceEvent.EventID - 1000u));
         else if (voiceEvent.EventID >= 2000u && voiceEvent.EventID <= 2003u)
@@ -295,10 +323,11 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
 
     private void UpdateNotesScrolling()
     {
+        bool proposalTarget = operationWorkflow != null && operationWorkflow.IsOpen;
         if (controller == null || !controller.IsTracked || notesTouchPositionAction == null || notesTouchAction == null ||
             markerCanvas == null || !markerCanvas.gameObject.activeInHierarchy || markerDetailsPanel == null ||
             notesTouchAction.ReadValue<float>() < 0.5f || IsMenuGrabTargeted() ||
-            !markerDetailsPanel.IsNotesTargeted(GetPointerRay()))
+            (proposalTarget ? !operationWorkflow.IsScrollTargeted(GetPointerRay()) : !markerDetailsPanel.IsNotesTargeted(GetPointerRay())))
         {
             hasPreviousNotesTouch = false;
             notesScrollingMarker = null;
@@ -307,19 +336,22 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
 
         Vector2 touch = notesTouchPositionAction.ReadValue<Vector2>();
         var selectedMarker = markerDetailsPanel.SelectedMarker;
-        if (!hasPreviousNotesTouch || notesScrollingMarker != selectedMarker)
+        if (!hasPreviousNotesTouch || notesScrollingMarker != selectedMarker || scrollingOperationProposal != proposalTarget)
         {
             // First contact only establishes the origin. A new touch/target must not jump the text.
             previousNotesTouch = touch;
             hasPreviousNotesTouch = true;
             notesScrollingMarker = selectedMarker;
+            scrollingOperationProposal = proposalTarget;
             return;
         }
 
         float delta = touch.y - previousNotesTouch.y;
         previousNotesTouch = touch;
         // The pad spans -1..1. A full upward swipe reads farther down the document.
-        markerDetailsPanel.ScrollNotes(delta * notesScrollLinesPerSwipe * 0.5f);
+        float lines = delta * notesScrollLinesPerSwipe * 0.5f;
+        if (proposalTarget) operationWorkflow.ScrollProposal(lines);
+        else markerDetailsPanel.ScrollNotes(lines);
     }
 
     private void OnDisable()
@@ -370,6 +402,7 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
 
     public bool IsSceneActionBlockedByUi() =>
         controller == null || !controller.IsTracked ||
+        (operationWorkflow != null && operationWorkflow.IsOpen) ||
         IsMenuGrabTargeted() ||
         (uiRayInteractor != null && uiRayInteractor.TryGetCurrentUIRaycastResult(out _)) ||
         (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject(-1));
@@ -382,6 +415,8 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
             return false;
 
         Ray ray = GetPointerRay();
+        if (operationWorkflow != null && operationWorkflow.TryHandlePress(ray))
+            return false;
         if (noteDictation != null && noteDictation.TryHandleRecordPress(ray))
             return false;
         if (observationReview != null && observationReview.TryHandleReviewPress(ray))
@@ -393,7 +428,7 @@ public sealed class PinpointHeadsetInput : MonoBehaviour, IPointerRayProvider, I
     {
         bool pressed = bumperPressed;
         bumperPressed = false;
-        return pressed;
+        return pressed && (operationWorkflow == null || !operationWorkflow.IsOpen);
     }
 
     private void OnTrigger(InputAction.CallbackContext _) => triggerPressed = true;
